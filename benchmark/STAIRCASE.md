@@ -63,6 +63,24 @@ The network learns from one piece of every read. The start of a piece was drawn 
 
 **Expected:** beginnings get better, and ends hardly do, because nothing tells the network that the end is near.
 
+### Result
+
+**Taken for PacBio, not for nanopore.** Means of three seeds, eight validation runs each.
+
+| | `sequel2-hifi`, step 1 | With step 2 | `ont-r10-sup`, step 1 | With step 2 |
+|---|---:|---:|---:|---:|
+| 1. Gap at the ends of reads | 0.87 | **0.52** | 3.56 | **3.84, worse** |
+| of it at the beginning | 1.25 | 0.57 | 3.74 | 4.32 |
+| of it at the end | 0.49 | 0.48 | 3.38 | 3.37 |
+| 2. Distance to the run on the same genome, new minus former | | -0.06 (-0.08 to -0.03) | | +0.01 (-0.02 to +0.03) |
+| 3. Human reads, by seed | 1.98, 1.94, 1.93 | 2.06, 2.11, 1.92 | 1.84, 1.76, 2.00 | 1.96, 1.80, 1.97 |
+
+- **Sequel II:** beginnings of reads are better and much more alike between seeds. Human reads got worse by 0.08, just within the 0.1 allowed.
+- **Nanopore SUP:** the first ten bases of a real read lie 12.0 below its middle, Mimik's 5.2 instead of 7.3 before. Showing the network more beginnings does not help it, so the fault lies elsewhere.
+- **Ends did not change on either platform**, as expected. The network does not know that the end of a read is near.
+
+So `mimik train` draws pieces by their middle for PacBio and by their start for nanopore.
+
 ## The three other long-read models
 
 `ont-r10-hac` (swing 0.29), `revio-hifi` (0.38) and `sequel2-hifi-20kb` (0.37) have the common steps as well. They are trained again from the same reads as before, with every step that passed for their maker: PacBio as judged on `sequel2-hifi`, nanopore as judged on `ont-r10-sup`.

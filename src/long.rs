@@ -634,14 +634,15 @@ fn means_of(r: &Read, steps: &[Step], bases: &[(usize, usize, Role)], size: usiz
 
 /// A random piece with this share of `n` places. Pieces of all reads represent the few poor ones, which hold a large
 /// part of all errors, far better than a sample of whole reads. A piece shorter than `least` is left out or prolonged to that
-/// length, or to the whole read. Its middle is drawn from all places and then moved inwards, so that the ends of reads teach about
-/// half as much as other places. Pieces drawn by their start would hardly ever hold an end, and reads are worst there.
-fn piece(n: usize, share: f64, least: usize, rng: &mut Rng) -> Range<usize> {
+/// length, or to the whole read. With `ends` its middle is drawn from all places and then moved inwards, so that the ends of reads
+/// teach about half as much as other places. Otherwise its start is drawn, and it hardly ever holds an end. The former is better
+/// for PacBio and no better for nanopore, see benchmark/STAIRCASE.md.
+fn piece(n: usize, share: f64, least: usize, ends: bool, rng: &mut Rng) -> Range<usize> {
     let least = least.min(n);
     let short = n as f64 * share < least as f64;
     if short && rng.unit() * least as f64 >= n as f64 * share { return 0..0 }
     let size = if short { least } else { ((n as f64 * share + rng.unit()) as usize).min(n) };
-    let start = rng.below(n).saturating_sub(size / 2).min(n - size);
+    let start = if ends { rng.below(n).saturating_sub(size / 2).min(n - size) } else { rng.below(n - size + 1) };
     start..start + size
 }
 
@@ -970,7 +971,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             before = level;
         }
         courses[group].push(levels.iter().map(|&x| x as u8).collect());
-        let wanted = piece(steps.len(), keep, least, &mut rng);
+        let wanted = piece(steps.len(), keep, least, !guided, &mut rng);
         if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &[RUN; 4], wanted, &mut data) }
         let source = &seq[steps[0].start..steps[ends].start + steps[ends].len];
         let size = source.len().min(TRIAL);
@@ -1045,7 +1046,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             let n = steps.len();
             let known: Vec<bool> = (0..n).map(|j| j > 0 && j + 1 < n && steps[j - 1..=j + 1].iter().all(|s| code(s.base) < 4)).collect();
             let levels: Vec<usize> = means_of(r, &steps, &bases, stretch).iter().map(|&x| part(&cuts, x)).collect();
-            let wanted = piece(n, (UNSEEN * 1.35 / all).min(1.0), LEAST, &mut rng);
+            let wanted = piece(n, (UNSEEN * 1.35 / all).min(1.0), LEAST, !guided, &mut rng);
             if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &cap, wanted, &mut unseen) }
             Ok(())
         })?;
@@ -1907,19 +1908,19 @@ mod tests {
     #[test]
     fn pieces_have_the_right_share() {
         let mut rng = Rng::new(6, 0);
-        let all: Vec<_> = (0..20_000).map(|_| piece(7, 0.2, 0, &mut rng)).collect();
+        let all: Vec<_> = (0..20_000).map(|_| piece(7, 0.2, 0, true, &mut rng)).collect();
         assert!(all.iter().all(|x| x.end <= 7));
         assert!((all.iter().map(|x| x.len()).sum::<usize>() as f64 / 20_000.0 - 1.4).abs() < 0.02);
-        assert_eq!(piece(7, 1.0, 0, &mut rng), 0..7);
+        assert_eq!(piece(7, 1.0, 0, true, &mut rng), 0..7);
         // With a limit, fewer reads give longer pieces and the share of all places stays. Long reads are cut as before.
         for (n, share, sizes) in [(5000, 0.01, [0, 400]), (300, 0.01, [0, 300]), (50_000, 0.01, [500, 501])] {
-            let all: Vec<_> = (0..200_000).map(|_| piece(n, share, 400, &mut rng).len()).collect();
+            let all: Vec<_> = (0..200_000).map(|_| piece(n, share, 400, false, &mut rng).len()).collect();
             assert!(all.iter().all(|x| sizes.contains(x)), "{n}");
             assert!((all.iter().sum::<usize>() as f64 / 200_000.0 / (n as f64 * share) - 1.0).abs() < 0.03, "{n}");
         }
         // Both ends are part of the lessons, and no place counts more than one and a half times.
         let mut seen = vec![0.0; 1000];
-        for _ in 0..200_000 { piece(1000, 0.1, 0, &mut rng).for_each(|i| seen[i] += 1.0 / 20_000.0) }
+        for _ in 0..200_000 { piece(1000, 0.1, 0, true, &mut rng).for_each(|i| seen[i] += 1.0 / 20_000.0) }
         assert!([0, 999].iter().all(|&i: &usize| (seen[i] - 0.5f64).abs() < 0.03) && (seen[500] - 1.0).abs() < 0.03 && seen.iter().all(|&x| x < 1.6), "{:?}", [seen[0], seen[50], seen[99], seen[500], seen[999]]);
     }
 
