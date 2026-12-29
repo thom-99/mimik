@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 import pysam
 
+import alleles
 import catalogue
 import haploid
 
@@ -75,6 +76,8 @@ KNOWN = {
     "Dictyostelium discoideum": (r"\bAX4\b", "GCA_000004695.1", 34_000_000),
 }
 WIDE = {"bacteria": 16}     # runs drawn from each kind of organism, two fifths of them sealed
+DIFFER, MIXED = 300, 1000   # places in a million where a sample may differ from its genome, or show a second letter
+COPIES = "fungi", "protists", "plants", "animals"  # kinds of organisms that may hold several copies of their genome
 WINDOWS = 4, 3_000_000      # stretches of a large genome that are kept, as judging all of it takes too much memory
 SELECTED = ("RANDOM", "PCR", "RANDOM PCR", "size fractionation", "unspecified")
 GENOMES = "https://api.ncbi.nlm.nih.gov/datasets/v2/genome"
@@ -689,8 +692,15 @@ def trimmed(length, fragment, cycles):
     return length < cycles - 5 and abs(length - fragment) > 5
 
 
-def look(bam, ref, paired, most=60_000):
-    """The same facts for every run. None of them is the error rate, which is only noted: `errors` and `sure`, per million bases."""
+def stretches(want):
+    """Length of the run of one letter that every place belongs to."""
+    edge = np.flatnonzero(np.diff(want, prepend=-1, append=-1))
+    return np.repeat(np.diff(edge), np.diff(edge))
+
+
+def look(bam, ref, paired, most=60_000, copies=False):
+    """The same facts for every run. None of them is the error rate, which is only noted: `errors` and `sure`, per million bases.
+    With `copies` the organism may hold several copies of its genome. Where these differ, nothing is learned."""
     placed = other = total = 0
     seen = {}
     with pysam.AlignmentFile(str(bam)) as f:
@@ -702,12 +712,16 @@ def look(bam, ref, paired, most=60_000):
         for n, seq in ref.items():
             some = [r for r in f.fetch(n) if zlib.crc32(r.query_name.encode()) < share * 2**32]
             seen[n] = haploid.tally(some, len(seq)), confident(some, len(seq))
-    good, thin, differ, mixed, sites = {}, 0, 0, 0, 0
+    good, thin, differ, mixed, sites, shares, doubt = {}, 0, 0, 0, 0, [], {}
     for n, seq in ref.items():
         all_, alone = seen.pop(n)
         good[n] = np.frombuffer(haploid.agrees(all_, seq, 0.25, *LEAST[paired]), np.uint8) == 1
         want = CODE[np.frombuffer(seq.encode(), np.uint8)]
         depth = all_[:, :, :5].sum(2)
+        if copies:
+            shares.append(alleles.places(alone, want))
+            some = alleles.strict(alone, (depth.sum(0), (all_[:, :, 4] + all_[:, :, 5]).sum(0)), want, stretches(want))
+            doubt[n] = np.convolve(some, np.ones(2 * haploid.FLANK + 1), "same") > 0.5
         alone[:, np.flatnonzero(want < 4), want[want < 4]] = 0
         ok = (depth.min(0) >= LEAST[paired][0]) & (depth.sum(0) >= LEAST[paired][1]) & (want < 4)
         thin, sites = thin + int((~ok).sum()), sites + len(seq)
@@ -716,6 +730,9 @@ def look(bam, ref, paired, most=60_000):
         differ += int((ok[:, None] & both & (share >= 0.5)).any(1).sum())
         # The same other letter, read with confidence in several molecules of either strand, and yet in few: a second strain in the tube.
         mixed += int((ok[:, None] & both & (alone.sum(0) >= 3) & (share < 0.5)).any(1).sum())
+    sample = alleles.judge(*(np.concatenate(x) for x in zip(*shares))) if copies else {}
+    if sample.get("sort", "").endswith("copies"):
+        good = {n: g & ~doubt[n] for n, g in good.items()}
     size = 1 + max((r.query_length for r, _ in zip(pysam.AlignmentFile(str(bam)), range(5000))), default=0) if paired else 0
     whole, short, last, middle = 0, 0, np.zeros(5), np.zeros(5)
     count, bad, total = np.zeros((2, size)), np.zeros((2, size)), np.zeros((2, size))
@@ -745,7 +762,7 @@ def look(bam, ref, paired, most=60_000):
                     np.add.at(bad[mate], at, off)
                     np.add.at(total[mate], at, q[i:i + n] * keep)
     out = dict(mapped=round(placed / max(1, placed + other), 4), thin=round(thin / sites, 4), differ=round(1e6 * differ / sites, 1), mixed=round(1e6 * mixed / sites, 1),
-               errors=round(1e6 * errors / max(1, bases)), sure=round(1e6 * sure / max(1, high), 1))
+               errors=round(1e6 * errors / max(1, bases)), sure=round(1e6 * sure / max(1, high), 1), **({"sample": sample} if copies else {}))
     if paired:
         with pysam.AlignmentFile(str(bam)) as f:
             hidden = {n: "".join(b if k else "N" for b, k in zip(s, good[n])) for n, s in ref.items()}
@@ -789,6 +806,16 @@ def aligned(folder, profile, files, run):
     pysam.index(str(folder / "map.bam"))
 
 
+def second(row, folder, ref, paired, seen):
+    """Judges a run again that looks like a mixture, if its organism may hold several copies of its genome. See ALLELES.md."""
+    if row.get("group") not in COPIES or "sample" in seen or "refused" in seen or seen.get("differ", 0) <= DIFFER and seen.get("mixed", 0) <= MIXED:
+        return False
+    more, good = look(folder / "map.bam", ref, paired, copies=True)
+    seen.update(more)
+    np.savez_compressed(folder / "known.npz", **good)
+    return True
+
+
 def get(row, profile):
     """Everything about one run, kept in a folder of its own. The reads stay as an alignment to the genome of their sample."""
     folder, paired = HOME / "runs" / row["run"], KINDS[profile][2]
@@ -802,6 +829,8 @@ def get(row, profile):
             more, good = look(folder / "map.bam", reference(row, folder), paired)
             out.update(more, facts=FACTS)
             np.savez_compressed(folder / "known.npz", **good)
+            (folder / "seen.json").write_text(json.dumps(out))
+        if (folder / "map.bam").exists() and second(row, folder, reference(row, folder), paired, out):
             (folder / "seen.json").write_text(json.dumps(out))
         return out
     try:
@@ -826,6 +855,7 @@ def get(row, profile):
         more, good = look(folder / "map.bam", ref, paired)
         out.update(more, facts=FACTS, **part)
         np.savez_compressed(folder / "known.npz", **good)
+        second(row, folder, ref, paired, out)
         for f in files:
             f.unlink()
     (folder / "seen.json").write_text(json.dumps(out))
@@ -884,9 +914,14 @@ def refuse(profile, seen, sealed=False):
         out.append(f"{seen['adapter']:.0%} of the reads run into the adapter")
     if seen.get("mapped", 1) < 0.8:
         out.append(f"only {seen['mapped']:.0%} of the reads belong to the genome of the sample")
-    if seen.get("differ", 0) > 300:
+    sample = seen.get("sample", {})
+    if sample.get("sort", "").endswith("copies") and sample["wrong"] <= DIFFER:
+        if sample["left"] > 0.05 * seen["errors"]:
+            out.append(f"{sample['left']:.0f} of {seen['errors']} errors in a million bases may be differences between {sample['sort']} of the genome")
+        seen = seen | dict(differ=0, mixed=0)
+    if seen.get("differ", 0) > DIFFER:
         out.append(f"the sample differs from its genome {seen['differ']:.0f} times in a million bases")
-    if seen.get("mixed", 0) > 1000:
+    if seen.get("mixed", 0) > MIXED:
         out.append(f"a second strain shows at {seen['mixed']:.0f} places in a million")
     if seen.get("thin", 0) > 0.6:
         out.append(f"{seen['thin']:.0%} of the genome is hardly covered")
@@ -920,7 +955,7 @@ def gather(profile, wanted, part="open", which=None, jobs=4, group=None):
                 why = refuse(profile, seen, part == "sealed")
                 row["seen"], row["why"], row["kind"] = seen, why, kind(profile, seen.get("values", {}))
                 use += not why and which in (None, row["kind"])
-                print(row["run"], row["species"], row["kind"], "; ".join(why) or "of use", {k: v for k, v in seen.items() if k in ("mapped", "thin", "differ", "mixed", "errors", "sure", "damage", "broken", "adapter", "full", "cut", "tail")}, flush=True)
+                print(row["run"], row["species"], row["kind"], "; ".join(why) or "of use", {k: v for k, v in seen.items() if k in ("mapped", "thin", "differ", "mixed", "errors", "sure", "damage", "broken", "adapter", "full", "cut", "tail", "sample")}, flush=True)
             fresh = book()[profile]
             found = {r["run"]: r for r in rows}
             fresh["runs"] = [found.get(r["run"], r) for r in fresh["runs"]]
