@@ -811,7 +811,9 @@ def get(row, profile):
 # Read names by machine. One run of an instrument LL, filed as NovaSeq X Plus, holds quality values that only a NovaSeq X writes.
 NAMES = {p: re.escape(KINDS[p][0]) if p in PORES else catalogue.PLATFORMS[p]["names"] for p in KINDS} | {
     "novaseq-x": r"L[HL]\d+",
-    "sequel2-hifi": r"m64\d{3}e?",   # a Sequel IIe computes the same reads by itself
+    # A Sequel IIe computes the same reads by itself. A name with 54 and U is a Sequel made into a Sequel II: its reads come from places
+    # up to 180 million on the chip, and that of a Sequel ends at about 75 million.
+    "sequel2-hifi": r"m64\d{3}e?|m54\d{3}U",
     # Laboratories gave these machines names of their own. No other one that reads 250 bases twice is filed here, but for those named so.
     "hiseq-2500": r"(?!M\d|MISEQ|MN|A\d{5}|L[HL]\d|VH\d|N[BSD]\d|E\d{5}|ST-|[JK]\d{5}|FS\d).+"}
 # Quality values that a machine can write, by kind. One model writes one kind. Rare values may be missing, and some files hold 0.

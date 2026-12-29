@@ -169,6 +169,10 @@ class Rules(unittest.TestCase):
         self.assertEqual([strange("miseq", n) for n in ("M02248", "D00480", None)], [False, True, False])
         self.assertEqual([strange("novaseq-x", n, seen()["values"]) for n in ("LH00123", "lh00123", "LL00152", "A00123")], [False] * 3 + [True])
 
+    def test_a_sequel_made_into_a_sequel_2_counts_as_one(self):
+        strange = lambda name: any("another machine" in x for x in gather.refuse("sequel2-hifi", seen(names=name)))
+        self.assertEqual([strange(n) for n in ("m64011", "m64011e", "m54283U", "m54214", "m84209")], [False, False, False, True, True])
+
     def test_a_miseq_filed_as_hiseq_is_found(self):
         hiseq = {**{str(q): 0.01 for q in range(24, 39)}, "39": 0.35, "40": 0.5}
         miseq = {**{str(q): 0.01 for q in range(24, 37)}, "37": 0.35, "38": 0.5, "40": 0.001}
