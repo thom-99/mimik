@@ -44,7 +44,7 @@ HOME = Path("data/many")
 MIMIK = Path("target/release/mimik")
 VALID = 8
 SAME = {"miseq"}     # its last letter is much worse than all others, so only runs with the same number of cycles go together. Others may differ by one
-CUT = {"novaseq-x": 145, "nextseq-2000": 145, "hiseq-2500": 249}   # common length of short reads in a comparison, all cycles but the last otherwise
+CUT = {"novaseq-x": 145, "nextseq-2000": 145, "novaseq-6000": 145, "hiseq-2500": 249}   # common length of short reads in a comparison, all cycles but the last otherwise
 # Bases of genome from every training run by paired or not, the depth, and how far molecules may reach beyond a piece.
 PIECES, SPAN, DEEP, MARGIN = 2, {True: 70_000, False: 270_000}, 15, {True: 2_000, False: 40_000}
 MOLECULES = {True: 8000, False: 1500}
@@ -407,7 +407,7 @@ def unseal(profile, kind):
     network failed."""
     left = None
     while (missing := WANTED - len(usable(profile, kind, "sealed"))) > 0:
-        rows = [r for r in gather.book()[profile]["runs"] if r["part"] == "sealed"]
+        rows = [r for r in gather.book()[profile]["runs"] if r["part"] == "sealed" and "group" not in r]   # other kinds of organisms are for a test of their own
         closed = sum("why" not in r for r in rows)
         if not closed:
             return

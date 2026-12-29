@@ -31,3 +31,7 @@ Distance to the real run on the same genome, as in `STAIRCASE.md`. 0 cannot be t
 2. on the kind that the former model learned from (human reads for NovaSeq 6000, the eight validation runs of bacteria for Sequel II), the varied model is not further away by more than 0.1.
 
 If only the first holds, both models are kept and the user decides. If the first fails, the present model stays and the other machines are left as they are. Every kind is reported by itself, also those that get worse. A kind with fewer than two usable runs is reported but does not count.
+
+**Added before any training:** human reads are an unseen kind for Sequel II. One validation run is at hand, so by the rule above it is reported and does not count. All models are also held against the finished ones, which for NovaSeq 6000 is older than the program.
+
+Run with `benchmark/organisms.py`.
