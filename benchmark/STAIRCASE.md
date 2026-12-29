@@ -122,3 +122,5 @@ Means of three seeds. *Former* is the former recipe with the present program, *f
 - **Sequel II 20 kb** is closer on human reads by 0.16, but one former seed (1.16) was closer than all new ones. The reads are of the one laboratory that it learned from, so this says nothing about others.
 - **HAC** fails the second condition. Over its four sets, the three runs and the human reads, the mean distance is 2.06 for the former recipe, 2.11 for the finished model and 2.14 for the new one. It did not improve by 0.1 but got worse, so dropping it is proposed to the user. With three runs, the difference may be chance.
 - HAC reads are also too good: a mean quality of 34.8 for 31.6 in real reads, and the first ten bases lie 2.0 below the middle for 11.3 in real ones. Neither step changes that.
+
+**Decision of the owner, 29 December, 21:20:** `ont-r10-hac` stays among the ready-made models for now, in its finished version. It may be removed later.
