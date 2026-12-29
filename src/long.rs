@@ -634,16 +634,14 @@ fn means_of(r: &Read, steps: &[Step], bases: &[(usize, usize, Role)], size: usiz
 
 /// A random piece with this share of `n` places. Pieces of all reads represent the few poor ones, which hold a large
 /// part of all errors, far better than a sample of whole reads. A piece shorter than `least` is left out or prolonged to that
-/// length, or to the whole read, such that every place still counts as often.
+/// length, or to the whole read. Its middle is drawn from all places and then moved inwards, so that the ends of reads teach about
+/// half as much as other places. Pieces drawn by their start would hardly ever hold an end, and reads are worst there.
 fn piece(n: usize, share: f64, least: usize, rng: &mut Rng) -> Range<usize> {
     let least = least.min(n);
-    if n as f64 * share < least as f64 {
-        if rng.unit() * least as f64 >= n as f64 * share { return 0..0 }
-        let start = rng.below(n - least + 1);
-        return start..start + least;
-    }
-    let size = ((n as f64 * share + rng.unit()) as usize).min(n);
-    let start = rng.below(n - size + 1);
+    let short = n as f64 * share < least as f64;
+    if short && rng.unit() * least as f64 >= n as f64 * share { return 0..0 }
+    let size = if short { least } else { ((n as f64 * share + rng.unit()) as usize).min(n) };
+    let start = rng.below(n).saturating_sub(size / 2).min(n - size);
     start..start + size
 }
 
@@ -1919,6 +1917,10 @@ mod tests {
             assert!(all.iter().all(|x| sizes.contains(x)), "{n}");
             assert!((all.iter().sum::<usize>() as f64 / 200_000.0 / (n as f64 * share) - 1.0).abs() < 0.03, "{n}");
         }
+        // Both ends are part of the lessons, and no place counts more than one and a half times.
+        let mut seen = vec![0.0; 1000];
+        for _ in 0..200_000 { piece(1000, 0.1, 0, &mut rng).for_each(|i| seen[i] += 1.0 / 20_000.0) }
+        assert!([0, 999].iter().all(|&i: &usize| (seen[i] - 0.5f64).abs() < 0.03) && (seen[500] - 1.0).abs() < 0.03 && seen.iter().all(|&x| x < 1.6), "{:?}", [seen[0], seen[50], seen[99], seen[500], seen[999]]);
     }
 
     #[test]

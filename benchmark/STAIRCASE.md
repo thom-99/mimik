@@ -25,3 +25,40 @@ The level is the mean of the same 500 or 150 bases, but around the place, and it
 3. the distance on human reads does not rise by more than 0.1, for the mean of the three seeds.
 
 A gain in distance is claimed only if its 90% interval, which leaves out every run in turn, lies below zero. These validation runs have guided many choices, so a small gain on them proves little. No sealed run is opened.
+
+### Result
+
+Taken for both platforms. Means of three seeds, eight validation runs each.
+
+| | `sequel2-hifi`, former | Sliding level | `ont-r10-sup`, former | Sliding level |
+|---|---:|---:|---:|---:|
+| Swing at the old stretch, real reads 0.01 | 0.29 | **0.01** | 0.46 | **0.00** |
+| Swing at the new stretch, real reads 0.00 | 0.01 | 0.03 | 0.01 | 0.00 |
+| Distance to the run on the same genome, by seed | 1.38, 1.31, 1.31 | 1.25, 1.28, 1.25 | 1.89, 1.98, 2.26 | 1.92, 1.94, 2.12 |
+| New minus former | | -0.08 (-0.11 to -0.04) | | -0.05 (-0.09 to -0.02) |
+| Human reads, by seed | 2.13, 2.15, 2.11 | 1.98, 1.94, 1.93 | 1.85, 1.87, 2.04 | 1.84, 1.76, 2.00 |
+
+- The intervals leave out every run in turn. They do not hold the chance between trainings. For nanopore, seeds lie further apart than the recipes, and the best former copy, which is the finished model, is not beaten.
+- With windows of 500, neighbours in Sequel II reads now differ as much as in real ones (g1 of 1.64, real 1.62, before 2.12).
+- PacBio changed in two ways at once, the sliding mean and the courses of real reads. Which of them brought how much was not tested.
+
+## Step 2: the ends of reads
+
+Real reads begin and end poorly, Mimik's hardly do. Quality of the first and last 10, 30 and 100 aligned bases against the middle of the read, with models of step 1:
+
+| | First 10 | 11 to 30 | 31 to 100 | 31 to 100 before the end | 11 to 30 | Last 10 |
+|---|---:|---:|---:|---:|---:|---:|
+| `ont-r10-sup`, real | -12.0 | -6.0 | -2.3 | -1.0 | -2.5 | -8.6 |
+| three seeds | -8.9, -5.5, -7.7 | -0.4, -4.3, -1.7 | 0.7, -0.2, 0.5 | -0.4, -0.5, -0.6 | -0.6, -0.4, -0.5 | -1.1, -0.9, -1.0 |
+| `sequel2-hifi`, real | -1.3 | -0.7 | -0.5 | -0.4 | -0.5 | -0.8 |
+| three seeds | 0.6, -6.0, -3.0 | 0.3, -0.5, 0.1 | -0.1, -0.4, -0.2 | -0.1, -0.1, -0.1 | -0.2, -0.2, -0.2 | 0.0, 0.1, 0.1 |
+
+The network learns from one piece of every read. The start of a piece was drawn from all places where it fits, so the first and the last base were in a piece as rarely as one time where the middle was in a hundred or more. Now the middle of a piece is drawn, and the ends teach half as much as other places.
+
+**Rule, written before training.** Three seeds against the three of step 1, same reads and runs. The step is taken for a platform if
+
+1. the gap to real reads in the six numbers above, as mean of their absolute values over all seeds, falls by at least a third,
+2. the distance to the run on the same genome does not rise by more than 0.05, and
+3. the distance on human reads does not rise by more than 0.1.
+
+**Expected:** beginnings get better, and ends hardly do, because nothing tells the network that the end is near.
