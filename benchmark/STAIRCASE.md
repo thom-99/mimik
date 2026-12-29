@@ -20,7 +20,7 @@ The level is the mean of the same 500 or 150 bases, but around the place, and it
 
 **Rule, written before any training.** `sequel2-hifi` and `ont-r10-sup`, three seeds each, against three seeds of the present recipe on the same reads. Judged on the eight validation runs of each platform. The step is taken for a platform if
 
-1. the swing at the old size of a stretch and at the new one is at most half of what it was, for the mean of the three seeds,
+1. the swing at the old size of a stretch (500 or 150) and the swing at the new one (100 or 30) are both at most half of what the swing at the old size was, for the mean of the three seeds,
 2. the distance to the real run on the same genome does not rise by more than 0.05, for the mean of the three seeds, and
 3. the distance on human reads does not rise by more than 0.1, for the mean of the three seeds.
 
