@@ -321,7 +321,7 @@ class Wide(unittest.TestCase):
                                         library_source="GENOMIC", library_selection="RANDOM", read_count="9000000", base_count="2700000000", first_public=f"{g} {i}") for i in range(n)]
         listed = {"fungi": rows("f", 30, "Mould"), "animals": rows("a", 30, "Caenorhabditis elegans")}
         with mock.patch.object(gather, "archive", side_effect=lambda p, g=None: listed[g]), mock.patch.object(gather, "used", return_value=set()), mock.patch("time.sleep"), \
-                mock.patch.object(gather, "HOME", Path("nowhere")), mock.patch.object(gather, "genome", side_effect=lambda s, most: (False, 3, "GCA_1", 40_000_000, "") if most == 45_000_000 else None):
+                mock.patch.object(gather, "HOME", Path("nowhere")), mock.patch.object(gather, "genome", return_value=(False, 3, "GCA_1", 40_000_000, "")), mock.patch.object(gather, "genomes", return_value={}):
             out = gather.draw_wide("novaseq-6000", dict(runs=[]), ["fungi", "animals"])["runs"]
         fungi, animals = ([r for r in out if r["group"] == g] for g in ("fungi", "animals"))
         self.assertEqual((len(fungi), sum(r["part"] == "sealed" for r in fungi)), (10, 4))

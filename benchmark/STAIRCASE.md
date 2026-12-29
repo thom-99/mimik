@@ -102,3 +102,23 @@ So `mimik train` draws pieces by their middle for PacBio and by their start for 
 No sealed run is opened, and HG002 and HG004 are not scored. Every result is reported, also a worse one.
 
 **Added on 29 December at 19:28, when only Revio had been judged:** the finished models of HAC and Sequel II 20 kb are older than the former recipe. The program has since learned which errors come together and what lies shortly before a place, and these two models were not trained again. So the new models are also held against the finished ones. A finished model is replaced only if the new one is not further away than it by the same limits, and HAC has to be closer than the finished model by 0.1 as well to count as improved.
+
+### Result
+
+Means of three seeds. *Former* is the former recipe with the present program, *finished* the model that came with Mimik so far.
+
+| | `revio-hifi` | `sequel2-hifi-20kb` | `ont-r10-hac` |
+|---|---:|---:|---:|
+| 1. Swing at the old stretch, former | 0.36 | 0.34 | 0.45 |
+| new, real reads -0.02, 0.03, -0.01 | **0.02** | **0.06** | **0.01** |
+| 2. Same genome, new minus former | **-0.09** (-0.11 to -0.07) | no runs | **+0.13, worse** (-0.06 to +0.31) |
+| new minus finished | -0.04 (-0.07 to -0.01) | no runs | +0.12, worse (-0.11 to +0.35) |
+| 3. Human reads, former | 1.30, 1.51, 1.43 | 1.60, 1.60, 1.16 | 1.17, 1.29, 1.54 |
+| new | 1.18, 1.16, 1.27 | 1.25, 1.33, 1.31 | 1.26, 1.27, 1.29 |
+| finished | 1.30 | 1.57 | 1.52 |
+| Verdict | **taken** | **taken** | **not taken** |
+
+- **Revio** is closer on all eight runs, and on human reads by 0.21.
+- **Sequel II 20 kb** is closer on human reads by 0.16, but one former seed (1.16) was closer than all new ones. The reads are of the one laboratory that it learned from, so this says nothing about others.
+- **HAC** fails the second condition. Over its four sets, the three runs and the human reads, the mean distance is 2.06 for the former recipe, 2.11 for the finished model and 2.14 for the new one. It did not improve by 0.1 but got worse, so dropping it is proposed to the user. With three runs, the difference may be chance.
+- HAC reads are also too good: a mean quality of 34.8 for 31.6 in real reads, and the first ten bases lie 2.0 below the middle for 11.3 in real ones. Neither step changes that.

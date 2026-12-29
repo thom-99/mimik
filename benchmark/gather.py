@@ -186,14 +186,37 @@ def unfit(row, profile):
 
 def genome(sample, most=12e6):
     """The best genome made from a sample: complete ones first, then those in few pieces. Names of contaminated ones are kept out."""
-    reply = ask(f"{GENOMES}/biosample/{sample}/dataset_report?page_size=50")
+    return best(json.loads(ask(f"{GENOMES}/biosample/{sample}/dataset_report?page_size=50") or b"{}").get("reports", []), most)
+
+
+def best(reports, most):
     good = []
-    for r in json.loads(reply or b"{}").get("reports", []):
+    for r in reports:
         info, stats = r["assembly_info"], r["assembly_stats"]
         size, pieces = int(stats["total_sequence_length"]), int(stats.get("number_of_contigs", 1))
         if r["accession"].startswith("GCA") and not info.get("atypical") and 1e6 <= size <= most and pieces <= 300 and info.get("assembly_status", "current") == "current":
             good.append((info["assembly_level"] != "Complete Genome", pieces, r["accession"], size, info.get("sequencing_tech", "")[:80]))
     return min(good, default=None)
+
+
+def genomes(group):
+    """All genomes of a kind of organism by sample. Where thousands of samples have none, one long list is much faster than a question each."""
+    kept = HOME / f"genomes-{group}.json"
+    if not kept.exists():
+        out, token = defaultdict(list), ""
+        for taxon in GROUPS[group][0]:
+            while True:
+                page = json.loads(ask(f"{GENOMES}/taxon/{taxon}/dataset_report?page_size=1000{token}") or b"{}")
+                for r in page.get("reports", []):
+                    info, stats = r["assembly_info"], r["assembly_stats"]
+                    out[info.get("biosample", {}).get("accession")].append(dict(accession=r["accession"], assembly_info={k: info[k] for k in ("atypical", "assembly_status", "assembly_level", "sequencing_tech") if k in info},
+                                                                                assembly_stats={k: stats[k] for k in ("total_sequence_length", "number_of_contigs") if k in stats}))
+                token = f"&page_token={page['next_page_token']}" if page.get("next_page_token") else ""
+                if not token:
+                    break
+                time.sleep(0.4)
+        kept.write_text(json.dumps(out))
+    return json.loads(kept.read_text())
 
 
 def rank(x):
@@ -404,6 +427,7 @@ def draw_wide(profile, entry, groups=GROUPS):
         taken |= {("lab", catalogue.lab({**r, "library_name": ""})) for r in archive(profile) if r["run_accession"] in mine} - {("lab", None)}
     for group in groups:
         studies, runs, species = defaultdict(list), [], Counter()
+        listed = genomes(group) if group in ("plants", "animals") else None
         for row in archive(profile, group):
             reason = "study already used" if row["study_accession"] in drawn else unfit(row, profile)
             if reason:
@@ -419,8 +443,8 @@ def draw_wide(profile, entry, groups=GROUPS):
                 if keys & taken or species[name] >= 2 or MADE.search(f"{row['scientific_name']} {row['experiment_title']}"):
                     why["laboratory, day or species already drawn, or no plain sample"] += 1
                     continue
-                own = genome(row["sample_accession"], GROUPS[group][1])
-                time.sleep(0.25)
+                own = best(listed.get(row["sample_accession"], []), GROUPS[group][1]) if listed is not None else genome(row["sample_accession"], GROUPS[group][1])
+                time.sleep(0.25 * (listed is None))
                 strain = KNOWN.get(name)
                 if own:
                     more = dict(genome=own[2], pieces=own[1], size=own[3], by=own[4])
