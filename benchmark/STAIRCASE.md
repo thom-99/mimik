@@ -62,3 +62,23 @@ The network learns from one piece of every read. The start of a piece was drawn 
 3. the distance on human reads does not rise by more than 0.1.
 
 **Expected:** beginnings get better, and ends hardly do, because nothing tells the network that the end is near.
+
+## The three other long-read models
+
+`ont-r10-hac` (swing 0.29), `revio-hifi` (0.38) and `sequel2-hifi-20kb` (0.37) have the common steps as well. They are trained again from the same reads as before, with every step that passed for their maker: PacBio as judged on `sequel2-hifi`, nanopore as judged on `ont-r10-sup`.
+
+**Rule, written before training.** Means of three seeds against three seeds of the former recipe. A new model is taken if
+
+1. the swing at the old stretch is at most half of the former one,
+2. the distance to the run on the same genome does not rise by more than 0.05, and
+3. the distance on human reads does not rise by more than 0.1.
+
+| Model | Runs for 2 | Reads for 3 |
+|---|---|---|
+| `revio-hifi` | eight validation runs | validation run of NIST |
+| `ont-r10-hac` | the three usable runs of other laboratories, none of which it learned from | validation flow cell PAY12990 |
+| `sequel2-hifi-20kb` | none exist, so 2 does not apply | validation reads of the laboratory it learned from |
+
+**HAC counts as improved** only if the mean over its four sets, the three runs and the human reads, falls by at least 0.1. If not, dropping the model is proposed to the user, also if the rule above is met.
+
+No sealed run is opened, and HG002 and HG004 are not scored. Every result is reported, also a worse one.
