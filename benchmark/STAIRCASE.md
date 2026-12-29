@@ -100,3 +100,5 @@ So `mimik train` draws pieces by their middle for PacBio and by their start for 
 **HAC counts as improved** only if the mean over its four sets, the three runs and the human reads, falls by at least 0.1. If not, dropping the model is proposed to the user, also if the rule above is met.
 
 No sealed run is opened, and HG002 and HG004 are not scored. Every result is reported, also a worse one.
+
+**Added on 29 December at 19:35, when only Revio had been judged:** the finished models of HAC and Sequel II 20 kb are older than the former recipe. The program has since learned which errors come together and what lies shortly before a place, and these two models were not trained again. So the new models are also held against the finished ones. A finished model is replaced only if the new one is not further away than it by the same limits, and HAC has to be closer than the finished model by 0.1 as well to count as improved.
