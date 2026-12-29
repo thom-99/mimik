@@ -163,15 +163,32 @@ def align(folder, preset, ref, files, out, sort=False):
             raise OSError(f"mapping failed in {folder}")
 
 
-def train(profile, kind):
+def kinds(profile, kind):
+    """Runs that may teach by kind of organism. Bacteria of the first draws keep their validation runs apart."""
+    out = {}
+    for row in parts(profile, kind)[0] + [r for r in usable(profile, kind, wide=True) if "group" in r]:
+        out.setdefault(row.get("group", "bacteria"), []).append(row)
+    return out
+
+
+def varied(profile, kind, without, human=None):
+    """Training data of all kinds of organisms but one, or of a single kind with `only-KIND`. Human reads count as one kind."""
+    have = kinds(profile, kind)
+    chosen = {g: rows for g, rows in have.items() if (g == without[5:] if without.startswith("only-") else g != without)}
+    print(f"{profile} without {without}:", {g: len(rows) for g, rows in chosen.items()})
+    people = human if human and without != "human" and not without.startswith("only-") else None
+    train(profile, kind, [r for rows in chosen.values() for r in rows], f"varied-{without}", people, len(chosen))
+
+
+def train(profile, kind, learn=None, name="many", human=None, shares=1):
     """Pieces of the genomes of all training runs in one alignment. All runs give as many bases at the same depth, so that neither a
-    deep run nor its genome counts more than others."""
+    deep run nor its genome counts more than others. Reads of a folder with human ones may join, one of `shares` as many as all others."""
     paired, preset = gather.KINDS[profile][2], gather.preset(profile)
-    root = TRAINED / f"{profile}-{kind.replace(' ', '-')}-many"
+    root = TRAINED / f"{profile}-{kind.replace(' ', '-')}-{name}"
     aside(root, "built again")
     root.mkdir(parents=True)
-    table, bams, texts = {}, [], ([], [])
-    learn = parts(profile, kind)[0]
+    table, bams, texts, all_ = {}, [], ([], []), 0
+    learn = learn or parts(profile, kind)[0]
     most = max((r["seen"]["cycles"] for r in learn), default=0) if paired else 0
     for row in learn:
         run = row["run"]
@@ -196,8 +213,18 @@ def train(profile, kind):
         (root / "own.fa").write_text(texts[0][-1])
         align(root, preset, "own.fa", fastq(root, "own", got), f"{run}.bam", sort=True)
         bams.append(f"{run}.bam")
+        all_ += sum(len(t.split("\n", 2)[1]) for m in got for t in m)
         table[run] = dict(species=row["species"], molecules=len(got), genome=length, depth=round(min(depth, DEEP), 1))
         print(run, table[run], flush=True)
+    if human:
+        source = TRAINED / human
+        with pysam.AlignmentFile(str(source / "train.bam")) as f:
+            share = min(0.99999, all_ / shares / sum(r.query_length or 0 for r in f if not r.flag & 0x904))
+        subprocess.run(["samtools", "view", "-b", "-s", f"{7 + share:.5f}", "-o", str(root / "human.bam"), str(source / "train.bam")], check=True)
+        bams.append("human.bam")
+        table["human"] = round(share, 3)
+        for texts_, file in zip(texts, ("ref.fa", "masked.fa")):
+            texts_.append((source / file).read_text())
     (root / "ref.fa").write_text("".join(texts[0]))
     (root / "masked.fa").write_text("".join(texts[1]))
     subprocess.run(["samtools", "merge", "-f", "-c", "-o", "train.bam", *bams], cwd=root, check=True)
@@ -445,6 +472,8 @@ def main():
     learn, valid = parts(profile, kind)
     if what == "train":
         train(profile, kind)
+    if what == "varied":
+        varied(profile, kind, *rest)
     if what == "mix":
         mix(profile, kind, rest[0], float(rest[1]), rest[2:] == ["one"])
     if what == "write":

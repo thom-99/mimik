@@ -31,6 +31,15 @@ class Pieces(unittest.TestCase):
             learn, valid = many.parts("nextseq-2000", "whole scale")
             self.assertFalse({r["run"] for r in learn} & {r["run"] for r in valid})
 
+    def test_a_kind_of_organism_can_be_left_out(self):
+        run = lambda i, **more: dict(run=f"R{i}", part="open", kind="older", why=[], seen=dict(cycles=151), **more)
+        runs = [run(1, group="fungi"), run(2, group="plants"), run(3, group="bacteria"), run(4, group="fungi")]
+        with mock.patch.object(many.gather, "book", return_value={"novaseq-6000": dict(runs=runs)}), mock.patch.object(many, "train") as train:
+            for without in ("fungi", "human", "only-bacteria"):
+                many.varied("novaseq-6000", "older", without, "people")
+        self.assertEqual([[r["run"] for r in c.args[2]] for c in train.call_args_list], [["R2", "R3"], ["R1", "R4", "R2", "R3"], ["R3"]])
+        self.assertEqual([c.args[3:] for c in train.call_args_list], [("varied-fungi", "people", 2), ("varied-human", None, 3), ("varied-only-bacteria", None, 1)])
+
 
 class Judging(unittest.TestCase):
     def test_a_later_draw_leaves_the_parts_of_the_first_as_they_were(self):
