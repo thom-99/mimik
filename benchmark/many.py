@@ -194,6 +194,8 @@ def train(profile, kind, learn=None, name="many", human=None, shares=1):
         run = row["run"]
         ref, known = genome(run)
         places = pieces(known, SPAN[paired], PIECES, zlib.crc32(run.encode()))
+        if not places:
+            raise SystemExit(f"{run} has no stretch that is mostly known")
         length = sum(b - a for _, a, b in places)
         got = molecules(home(run) / "map.bam", paired, places)
         if paired and (row["seen"]["tail"] < 0.3 or profile == "hiseq-2500" and row["seen"]["cycles"] < most):

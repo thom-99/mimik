@@ -78,6 +78,7 @@ KNOWN = {
 WIDE = {"bacteria": 16}     # runs drawn from each kind of organism, two fifths of them sealed
 DIFFER, MIXED = 300, 1000   # places in a million where a sample may differ from its genome, or show a second letter
 COPIES = "fungi", "protists", "plants", "animals"  # kinds of organisms that may hold several copies of their genome
+COPIED = 25                 # depth that is fetched of long reads if so
 WINDOWS = 4, 3_000_000      # stretches of a large genome that are kept, as judging all of it takes too much memory
 SELECTED = ("RANDOM", "PCR", "RANDOM PCR", "size fractionation", "unspecified")
 GENOMES = "https://api.ncbi.nlm.nih.gov/datasets/v2/genome"
@@ -578,7 +579,7 @@ def corrected(near, folder, reads, rounds=3, sure=20):
 GLANCE = {True: 3000, False: 60}   # spots that tell the machine
 
 
-def fetch(row, folder, paired, glance=False):
+def fetch(row, folder, paired, glance=False, depth=0):
     """Spots from the middle of a run, away from the edge of the flow cell where files begin."""
     if glance and "url" in row:
         # A few reads tell whether the archive has the run. Its basecaller is known from the file of the laboratory.
@@ -590,6 +591,7 @@ def fetch(row, folder, paired, glance=False):
     else:
         deep, bases = BASES if "genome" in row else MORE
         most = int((LEAF if row.get("plastid") else max(min(deep * row["size"], bases), 10 * row["size"])) / row["length"])
+    most = max(most, int(depth * row["size"] / row["length"])) if depth else most
     first = max(0, row["reads"] - most) // 2 + 1
     dump = Path(os.environ["CONDA_PREFIX"]).parent / "additional/bin/fastq-dump"
     files = [folder / f"{row['run']}{x}.fastq" for x in (("_1", "_2") if paired else ("",))]
@@ -806,12 +808,29 @@ def aligned(folder, profile, files, run):
     pysam.index(str(folder / "map.bam"))
 
 
-def second(row, folder, ref, paired, seen):
+def second(row, folder, ref, paired, seen, profile):
     """Judges a run again that looks like a mixture, if its organism may hold several copies of its genome. See ALLELES.md."""
-    if row.get("group") not in COPIES or "sample" in seen or "refused" in seen or seen.get("differ", 0) <= DIFFER and seen.get("mixed", 0) <= MIXED:
+    if row.get("group") not in COPIES or "kept" in seen or "refused" in seen or seen.get("differ", 0) <= DIFFER and seen.get("mixed", 0) <= MIXED:
         return False
     more, good = look(folder / "map.bam", ref, paired, copies=True)
-    seen.update(more)
+    if not paired and more["sample"]["sort"].endswith("copies"):
+        # One read alone does not tell a copy from an error, so more of them are fetched.
+        deep = folder / "deep"
+        deep.mkdir(exist_ok=True)
+        files = fetch(row, deep, paired, depth=COPIED)
+        ref = reference(row, deep, files[0])
+        aligned(deep, profile, files, row["run"])
+        if sum(map(len, ref.values())) > LARGE:
+            files += windows(deep, ref, row["run"], paired)
+            aligned(deep, profile, files[-1:], row["run"])
+            ref = reference(row, deep)
+        more, good = look(deep / "map.bam", ref, paired, copies=True)
+        for f in files:
+            f.unlink()
+        for f in deep.iterdir():
+            f.replace(folder / f.name)
+        deep.rmdir()
+    seen.update(more, kept=round(float(sum(g.sum() for g in good.values()) / sum(map(len, good.values()))), 3))
     np.savez_compressed(folder / "known.npz", **good)
     return True
 
@@ -830,7 +849,7 @@ def get(row, profile):
             out.update(more, facts=FACTS)
             np.savez_compressed(folder / "known.npz", **good)
             (folder / "seen.json").write_text(json.dumps(out))
-        if (folder / "map.bam").exists() and second(row, folder, reference(row, folder), paired, out):
+        if (folder / "map.bam").exists() and second(row, folder, reference(row, folder), paired, out, profile):
             (folder / "seen.json").write_text(json.dumps(out))
         return out
     try:
@@ -855,7 +874,7 @@ def get(row, profile):
         more, good = look(folder / "map.bam", ref, paired)
         out.update(more, facts=FACTS, **part)
         np.savez_compressed(folder / "known.npz", **good)
-        second(row, folder, ref, paired, out)
+        second(row, folder, ref, paired, out, profile)
         for f in files:
             f.unlink()
     (folder / "seen.json").write_text(json.dumps(out))
@@ -918,6 +937,8 @@ def refuse(profile, seen, sealed=False):
     if sample.get("sort", "").endswith("copies") and sample["wrong"] <= DIFFER:
         if sample["left"] > 0.05 * seen["errors"]:
             out.append(f"{sample['left']:.0f} of {seen['errors']} errors in a million bases may be differences between {sample['sort']} of the genome")
+        if seen.get("kept", 1) < 0.4:
+            out.append(f"only {seen['kept']:.0%} of the genome is read often enough to tell copies from errors")
         seen = seen | dict(differ=0, mixed=0)
     if seen.get("differ", 0) > DIFFER:
         out.append(f"the sample differs from its genome {seen['differ']:.0f} times in a million bases")
@@ -955,7 +976,7 @@ def gather(profile, wanted, part="open", which=None, jobs=4, group=None):
                 why = refuse(profile, seen, part == "sealed")
                 row["seen"], row["why"], row["kind"] = seen, why, kind(profile, seen.get("values", {}))
                 use += not why and which in (None, row["kind"])
-                print(row["run"], row["species"], row["kind"], "; ".join(why) or "of use", {k: v for k, v in seen.items() if k in ("mapped", "thin", "differ", "mixed", "errors", "sure", "damage", "broken", "adapter", "full", "cut", "tail", "sample")}, flush=True)
+                print(row["run"], row["species"], row["kind"], "; ".join(why) or "of use", {k: v for k, v in seen.items() if k in ("mapped", "thin", "differ", "mixed", "errors", "sure", "damage", "broken", "adapter", "full", "cut", "tail", "sample", "kept")}, flush=True)
             fresh = book()[profile]
             found = {r["run"]: r for r in rows}
             fresh["runs"] = [found.get(r["run"], r) for r in fresh["runs"]]

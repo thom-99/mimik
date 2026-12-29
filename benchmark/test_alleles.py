@@ -59,6 +59,7 @@ class Alleles(unittest.TestCase):
         self.assertEqual(len(gather.refuse("sequel2-hifi", seen)), 2)
         self.assertEqual(why(), [])
         self.assertEqual(len(why(left=17.0)), 1)
+        self.assertEqual(len(gather.refuse("sequel2-hifi", seen | dict(sample=copies, kept=0.07))), 1)
         self.assertEqual(len(why(wrong=4000.0)), 2)
         self.assertEqual(len(why(sort="second strain of 20%")), 2)
 
