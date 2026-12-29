@@ -62,9 +62,10 @@ NEAR = 0.3            # d' by which a simulated run may lie further away than a 
 LEVEL = 0.05
 
 
-def usable(profile, kind, part="open"):
-    """Runs of one kind without fault, in the order of the draw. The open ones say how many cycles are usual."""
-    of = lambda part: [r for r in gather.book()[profile]["runs"] if r["part"] == part and r.get("kind") == kind and r.get("why") == []]
+def usable(profile, kind, part="open", wide=False):
+    """Runs of one kind without fault, in the order of the draw. The open ones say how many cycles are usual. Those drawn by kind of
+    organism are left out unless asked for, so that former trainings can be repeated."""
+    of = lambda part: [r for r in gather.book()[profile]["runs"] if r["part"] == part and r.get("kind") == kind and r.get("why") == [] and (wide or "group" not in r)]
     runs, cycles = of(part), [r["seen"]["cycles"] for r in of("open")]
     if not runs or not gather.KINDS[profile][2]:
         return runs

@@ -24,7 +24,7 @@ class Pieces(unittest.TestCase):
 
     def test_only_runs_without_fault_and_of_one_kind_count(self):
         run = lambda i, **more: {**dict(run=f"R{i}", part="open", kind="whole scale", why=[], seen=dict(cycles=301)), **more}
-        runs = [run(0, part="sealed"), run(1), run(2, why=["cut"]), run(3, kind="other"), run(4, seen=dict(cycles=300)), run(5), dict(run="R6", part="open")]
+        runs = [run(0, part="sealed"), run(1), run(7, group="fungi"), run(2, why=["cut"]), run(3, kind="other"), run(4, seen=dict(cycles=300)), run(5), dict(run="R6", part="open")]
         with mock.patch.object(many.gather, "book", return_value={"miseq": dict(runs=runs), "nextseq-2000": dict(runs=runs)}):
             self.assertEqual([r["run"] for r in many.usable("miseq", "whole scale")], ["R1", "R5"])
             self.assertEqual([r["run"] for r in many.usable("nextseq-2000", "whole scale")], ["R1", "R4", "R5"])

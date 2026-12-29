@@ -304,5 +304,47 @@ class Relatives(unittest.TestCase):
         self.assertIn(middle, text)
 
 
+
+class Wide(unittest.TestCase):
+    def test_every_kind_of_organism_is_drawn_and_partly_sealed(self):
+        rows = lambda g, n, name: [dict(run_accession=f"{g}{i}", study_accession=f"S{g}{i}", sample_accession=f"B{i}", scientific_name=f"{name} x{i // 3}", strain="N2" if i % 2 else "wild", sample_title="", experiment_title="", center_name=f"{g} {i}",
+                                        library_source="GENOMIC", library_selection="RANDOM", read_count="9000000", base_count="2700000000", first_public=f"{g} {i}") for i in range(n)]
+        listed = {"fungi": rows("f", 30, "Mould"), "animals": rows("a", 30, "Caenorhabditis elegans")}
+        with mock.patch.object(gather, "archive", side_effect=lambda p, g=None: listed[g]), mock.patch.object(gather, "used", return_value=set()), mock.patch("time.sleep"), \
+                mock.patch.object(gather, "HOME", Path("nowhere")), mock.patch.object(gather, "genome", side_effect=lambda s, most: (False, 3, "GCA_1", 40_000_000, "") if most == 45_000_000 else None):
+            out = gather.draw_wide("novaseq-6000", dict(runs=[]), ["fungi", "animals"])["runs"]
+        fungi, animals = ([r for r in out if r["group"] == g] for g in ("fungi", "animals"))
+        self.assertEqual((len(fungi), sum(r["part"] == "sealed" for r in fungi)), (10, 4))
+        self.assertLessEqual(max(Counter(r["species"] for r in fungi).values()), 2)
+        # Without a genome of their own only samples of the known strain are of use, and two of a species at most.
+        self.assertEqual([r["genome"] for r in animals], ["GCA_000002985.3"] * 2)
+        self.assertTrue(all(int(r["run"][1:]) % 2 for r in animals))
+
+    def test_a_large_genome_is_judged_on_a_few_stretches(self):
+        rng = np.random.default_rng(5)
+        ref = {n: "".join(rng.choice(list("ACGT"), 40_000)) for n in ("one", "two")}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(gather, "WINDOWS", (3, 10_000)):
+            head = gather.pysam.AlignmentHeader.from_dict({"SQ": [dict(SN=n, LN=len(s)) for n, s in ref.items()]})
+            with gather.pysam.AlignmentFile(f"{d}/map.bam", "wb", header=head) as f:
+                for k, (i, a) in enumerate((i, a) for i in (0, 1) for a in range(0, 39_001, 500)):
+                    r = gather.pysam.AlignedSegment(head)
+                    r.query_name, r.reference_id, r.reference_start, r.mapping_quality, r.cigarstring = f"r{k}", i, a, 60, "1000M"
+                    r.query_sequence = ref[("one", "two")[i]][a:a + 1000]
+                    r.query_qualities = gather.pysam.qualitystring_to_array("I" * 1000)
+                    f.write(r)
+            gather.pysam.index(f"{d}/map.bam")
+            files = gather.windows(Path(d), ref, "R1", False)
+            with gather.pysam.FastxFile(f"{d}/ref.fa") as f:
+                small = {r.name: r.sequence for r in f}
+            with gather.pysam.FastxFile(str(files[0])) as f:
+                reads = [r.sequence for r in f]
+        self.assertEqual([len(s) for s in small.values()], [10_000] * 3)
+        for n, s in small.items():
+            name, at = n.rsplit("_", 1)
+            self.assertEqual(ref[name][int(at):int(at) + 10_000], s)
+        self.assertEqual(len(reads), 3 * 19)    # whole ones only, each beginning 500 after the last
+        self.assertTrue(all(any(x in s for s in small.values()) for x in reads))
+
+
 if __name__ == "__main__":
     unittest.main()

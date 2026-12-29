@@ -46,6 +46,7 @@ KINDS = {
     "hiseq-2500": (("Illumina HiSeq 2500",), 242, True),
     "nextseq-2000": (("NextSeq 2000",), 146, True),
     "novaseq-x": (("Illumina NovaSeq X", "Illumina NovaSeq X Plus"), 146, True),
+    "novaseq-6000": (("Illumina NovaSeq 6000",), 146, True),
     "revio-hifi": (("Revio",), 3000, False),
     "sequel2-hifi": (("Sequel II", "Sequel IIe"), 3000, False),
     "ont-r10-sup": ("dna_r10.4.1_e8.2_400bps_sup@v5.0.0", 1000, False),
@@ -53,6 +54,27 @@ KINDS = {
 }
 PORES = {p for p in KINDS if p.startswith("ont")}   # their name in the archive tells nothing, the basecaller does
 FIELDS = "run_accession,study_accession,sample_accession,tax_id,scientific_name,strain,instrument_model,library_strategy,library_source,library_selection,library_layout,center_name,read_count,base_count,first_public"
+# Kinds of organisms by the taxa below which they are searched, for models that learn from all of life. Then the largest genome that is of use.
+GROUPS = {
+    "bacteria": ((2,), 12_000_000),
+    "archaea": ((2157,), 12_000_000),
+    "fungi": ((4751,), 45_000_000),
+    "protists": ((33630, 2611352, 33634, 554915, 3041, 2763), 45_000_000),   # with the algae
+    "plants": ((3193,), 150_000_000),
+    "animals": ((1206794,), 150_000_000),   # insects, worms and their kin. Others have larger genomes
+}
+# Strains whose genome stands for the species. A sample that says it is one of them needs no genome of its own, and is refused if it differs.
+KNOWN = {
+    "Arabidopsis thaliana": (r"\bcol[- ]?0\b|columbia", "GCA_000001735.2", 119_000_000),
+    "Caenorhabditis elegans": (r"\bN2\b|bristol", "GCA_000002985.3", 100_000_000),
+    "Drosophila melanogaster": (r"\biso-?1\b", "GCA_000001215.4", 144_000_000),
+    "Saccharomyces cerevisiae": (r"S288C|\bBY474\d", "GCA_000146045.2", 12_000_000),
+    "Neurospora crassa": (r"OR74A|FGSC ?#?2489", "GCA_000182925.2", 41_000_000),
+    "Plasmodium falciparum": (r"\b3D7\b|\bNF54\b", "GCA_000002765.3", 23_000_000),
+    "Dictyostelium discoideum": (r"\bAX4\b", "GCA_000004695.1", 34_000_000),
+}
+WIDE = {"bacteria": 16}     # runs drawn from each kind of organism, two fifths of them sealed
+WINDOWS = 4, 3_000_000      # stretches of a large genome that are kept, as judging all of it takes too much memory
 SELECTED = ("RANDOM", "PCR", "RANDOM PCR", "size fractionation", "unspecified")
 GENOMES = "https://api.ncbi.nlm.nih.gov/datasets/v2/genome"
 
@@ -136,15 +158,15 @@ def scan():
                 f.flush()
 
 
-def archive(profile):
-    """Every bacterial run of a platform. The answer is kept, as the archive grows every day."""
+def archive(profile, group=None):
+    """Every bacterial run of a platform, or every one of a kind of organism. The answer is kept, as the archive grows every day."""
     if profile in PORES:
         return [r for r in map(json.loads, (HOME / "ont.jsonl").open()) if r["models"] == [KINDS[profile][0]]]
-    kept = HOME / f"{profile}.tsv"
+    kept = HOME / f"{profile}{f'-{group}' if group else ''}.tsv"
     if not kept.exists():
         names, _, paired = KINDS[profile]
-        query = f"({' OR '.join(f'instrument_model="{n}"' for n in names)}) AND library_strategy=\"WGS\" AND tax_tree(2)" + ' AND library_layout="PAIRED"' * paired
-        kept.write_bytes(ask(catalogue.ARCHIVE, urllib.parse.urlencode(dict(result="read_run", format="tsv", limit=0, fields=FIELDS, query=query)).encode()))
+        query = f"({' OR '.join(f'instrument_model="{n}"' for n in names)}) AND library_strategy=\"WGS\" AND ({' OR '.join(f'tax_tree({t})' for t in (GROUPS[group][0] if group else (2,)))})" + " AND base_count>=100000000" * bool(group) + ' AND library_layout="PAIRED"' * paired
+        kept.write_bytes(ask(catalogue.ARCHIVE, urllib.parse.urlencode(dict(result="read_run", format="tsv", limit=0, fields=FIELDS + ",sample_title,experiment_title" * bool(group), query=query)).encode()))
     return list(csv.DictReader(io.StringIO(kept.read_text()), delimiter="\t", quoting=csv.QUOTE_NONE))
 
 
@@ -371,6 +393,56 @@ def draw_told(profile, entry):
     return dict(entry, told=time.strftime("%Y-%m-%d"), told_studies=len(studies), told_refused=dict(why.most_common()), runs=entry["runs"] + out)
 
 
+def draw_wide(profile, entry, groups=GROUPS):
+    """Runs of every kind of organism in random order, one of each study and laboratory and two of a species at most. The genome is that of
+    the sample, or that of the species where the sample is of the strain it was made from. The first two fifths of each kind are sealed."""
+    out, why, drawn = [], Counter(), {r["study"] for r in entry["runs"]} | used()
+    taken = {("day", r["date"]) for r in entry["runs"]}
+    if (HOME / f"{profile}.tsv").exists():
+        mine = {r["run"] for r in entry["runs"]}
+        taken |= {("lab", catalogue.lab({**r, "library_name": ""})) for r in archive(profile) if r["run_accession"] in mine} - {("lab", None)}
+    for group in groups:
+        studies, runs, species = defaultdict(list), [], Counter()
+        for row in archive(profile, group):
+            reason = "study already used" if row["study_accession"] in drawn else unfit(row, profile)
+            if reason:
+                why[reason] += 1
+            else:
+                studies[row["study_accession"]].append(row)
+        for study in sorted(studies, key=rank):
+            if len(runs) >= WIDE.get(group, 10):
+                break
+            for row in sorted(studies[study], key=lambda r: rank(r["run_accession"]))[:2]:
+                keys = {("lab", catalogue.lab({**row, "library_name": ""})), ("day", row["first_public"])} - {("lab", None), ("day", "")}
+                name = " ".join(row["scientific_name"].split()[:2])
+                if keys & taken or species[name] >= 2 or MADE.search(f"{row['scientific_name']} {row['experiment_title']}"):
+                    why["laboratory, day or species already drawn, or no plain sample"] += 1
+                    continue
+                own = genome(row["sample_accession"], GROUPS[group][1])
+                time.sleep(0.25)
+                strain = KNOWN.get(name)
+                if own:
+                    more = dict(genome=own[2], pieces=own[1], size=own[3], by=own[4])
+                elif strain and re.search(strain[0], f"{row['strain']} {row['sample_title']} {row['experiment_title']}", re.I):
+                    more = dict(genome=strain[1], pieces=1, size=strain[2], by="genome of the species")
+                else:
+                    why["no genome of the sample"] += 1
+                    continue
+                if int(row["base_count"]) < 12 * more["size"]:
+                    why["covers its genome less than 12 times"] += 1
+                    continue
+                taken |= keys
+                species[name] += 1
+                drawn.add(study)
+                runs.append(dict(group=group, run=row["run_accession"], study=study, species=row["scientific_name"], date=row["first_public"], reads=int(row["read_count"]),
+                                 length=round(int(row["base_count"]) / int(row["read_count"]) / (1 + KINDS[profile][2])), **more))
+                break
+        seal(runs)
+        out += runs
+        print(profile, group, len(studies), "studies fit,", len(runs), "drawn", flush=True)
+    return dict(entry, wide=time.strftime("%Y-%m-%d"), wide_refused=dict(why.most_common()), runs=entry["runs"] + out)
+
+
 def seal(runs, seen=()):
     """The first runs of the order are sealed, two fifths of all at most."""
     left = min(SEALED, 2 * len(runs) // 5)
@@ -486,7 +558,7 @@ def fetch(row, folder, paired, glance=False):
     elif glance:
         most = GLANCE[paired]
     elif paired:
-        most = int(min(max(DEPTH * row["size"] / 2 / row["length"], PAIRS[0]), PAIRS[1]))
+        most = int(min(max(DEPTH * row["size"] / 2 / row["length"], PAIRS[0]), PAIRS[1] if "group" not in row else 10**8))
     else:
         deep, bases = BASES if "genome" in row else MORE
         most = int((LEAF if row.get("plastid") else max(min(deep * row["size"], bases), 10 * row["size"])) / row["length"])
@@ -661,6 +733,37 @@ def look(bam, ref, paired, most=60_000):
     return out, good
 
 
+def windows(folder, ref, run, paired):
+    """Leaves only a few stretches of a large genome, drawn at random, and the molecules that lie in them from end to end."""
+    count, span = WINDOWS
+    rng, places = np.random.default_rng(zlib.crc32(run.encode())), []
+    free = [(n, a) for n, s in ref.items() for a in range(0, len(s) - span + 1, span)] or [(n, 0) for n in ref]
+    for i in rng.permutation(len(free))[:count]:
+        places.append((free[i][0], free[i][1], min(len(ref[free[i][0]]), free[i][1] + span)))
+    texts, small = {}, folder / "small"
+    with pysam.AlignmentFile(str(folder / "map.bam")) as f:
+        for n, a, b in places:
+            for r in f.fetch(n, a, b):
+                if r.flag & 0x904 or r.reference_start < a or r.reference_end > b or r.query_qualities is None or paired and not r.is_proper_pair:
+                    continue
+                texts.setdefault(r.query_name, {})[r.is_read2] = f"@{r.query_name}\n{r.get_forward_sequence()}\n+\n{pysam.array_to_qualitystring(r.get_forward_qualities())}\n"
+    whole = [t for t in texts.values() if len(t) == 1 + paired]
+    files = [folder / f"small_{mate}.fastq" for mate in range(1 + paired)]
+    for mate, f in enumerate(files):
+        f.write_text("".join(t[bool(mate)] for t in whole))
+    (folder / "ref.fa").write_text("".join(f">{n}_{a}\n{ref[n][a:b]}\n" for n, a, b in places))
+    return files
+
+
+def aligned(folder, profile, files, run):
+    with (folder / "map.log").open("w") as log:
+        maps = subprocess.Popen(["minimap2", "-t", "2", "-ax", preset(profile), "ref.fa", *(f.name for f in files)], cwd=folder, stdout=subprocess.PIPE, stderr=log)
+        subprocess.run(["samtools", "sort", "-m", "256M", "-o", "map.bam", "-"], cwd=folder, stdin=maps.stdout, stderr=log, check=True)
+        if maps.wait():
+            raise OSError(f"{run} could not be mapped")
+    pysam.index(str(folder / "map.bam"))
+
+
 def get(row, profile):
     """Everything about one run, kept in a folder of its own. The reads stay as an alignment to the genome of their sample."""
     folder, paired = HOME / "runs" / row["run"], KINDS[profile][2]
@@ -688,14 +791,15 @@ def get(row, profile):
         out = dict(refused=str(error))
     else:
         out = names(files[0]) | part
-        with (folder / "map.log").open("w") as log:
-            maps = subprocess.Popen(["minimap2", "-t", "2", "-ax", preset(profile), "ref.fa", *(f.name for f in files)], cwd=folder, stdout=subprocess.PIPE, stderr=log)
-            subprocess.run(["samtools", "sort", "-m", "256M", "-o", "map.bam", "-"], cwd=folder, stdin=maps.stdout, stderr=log, check=True)
-            if maps.wait():
-                raise OSError(f"{row['run']} could not be mapped")
-        pysam.index(str(folder / "map.bam"))
+        aligned(folder, profile, files, row["run"])
+        if sum(map(len, ref.values())) > LARGE:
+            with pysam.AlignmentFile(str(folder / "map.bam")) as f:
+                part["mapped"] = round(f.mapped / max(1, f.mapped + f.unmapped), 4)   # of the whole genome
+            files += windows(folder, ref, row["run"], paired)
+            aligned(folder, profile, files[-1 - paired:], row["run"])
+            ref = reference(row, folder)
         more, good = look(folder / "map.bam", ref, paired)
-        out.update(more, facts=FACTS)
+        out.update(more, facts=FACTS, **part)
         np.savez_compressed(folder / "known.npz", **good)
         for f in files:
             f.unlink()
@@ -713,6 +817,7 @@ NAMES = {p: re.escape(KINDS[p][0]) if p in PORES else catalogue.PLATFORMS[p]["na
 VALUES = {
     "novaseq-x": {"older": {2, 12, 24, 40}, "newer": {2, 9, 24, 40, 41}},
     "nextseq-2000": {"older": {2, 12, 26, 34}, "newer": {2, 12, 24, 40}},
+    "novaseq-6000": {"older": {2, 11, 25, 37}},
     "revio-hifi": {"older": {3, 10, 17, 22, 27, 35, 40}},
 }
 
@@ -772,10 +877,10 @@ def one(row, profile):
         return dict(failed=str(error)[-200:])
 
 
-def gather(profile, wanted, part="open", which=None, jobs=4):
+def gather(profile, wanted, part="open", which=None, jobs=4, group=None):
     """Runs of one part in the order of the draw until enough are of use, or enough of one kind."""
-    rows, use = [r for r in book()[profile]["runs"] if r["part"] == part], 0
-    jobs = 1 if profile in PORES else jobs
+    rows, use = [r for r in book()[profile]["runs"] if r["part"] == part and r.get("group") == group], 0
+    jobs = 1 if profile in PORES or GROUPS.get(group, (0, 0))[1] > LARGE else jobs   # large genomes need much memory
     with ProcessPoolExecutor(jobs) as pool:
         for i in range(0, len(rows), jobs):
             if use >= wanted:
@@ -826,12 +931,24 @@ def main():
         for r in entry["runs"]:
             if "lab" in r:
                 print(r["run"], r["species"], r["part"], len(r["genomes"]) if "genomes" in r else r["genome"], r["size"], r["lab"], sep=" | ")
+    if sys.argv[1] == "wide":
+        entry = book().get(sys.argv[2], dict(seed=SEED, runs=[]))
+        if "wide" in entry:
+            raise SystemExit("Already drawn")
+        entry = draw_wide(sys.argv[2], entry, [g for g in GROUPS if g != "bacteria" or not entry["runs"]])
+        save(sys.argv[2], entry)
+        for r in entry["runs"]:
+            if "group" in r:
+                print(r["group"], r["run"], r["species"], r["part"], r["genome"], r["size"], sep=" | ")
     if sys.argv[1] == "list":
         rows = listed()
         FILE.with_name("nanopore-runs.json").write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n]\n")
         print(len(rows), "studies,", dict(Counter(r["proof"] for r in rows)))
     if sys.argv[1] == "open":
         gather(sys.argv[2], int(sys.argv[3]), which=sys.argv[4] if sys.argv[4:] else None)
+    if sys.argv[1] == "openwide":   # PROFILE NUMBER GROUP ...
+        for group in sys.argv[4:]:
+            gather(sys.argv[2], int(sys.argv[3]), group=group)
     if sys.argv[1] == "look":  # single runs of the open part, by hand
         profile, wanted = sys.argv[2], sys.argv[3:]
         rows = [r for r in book()[profile]["runs"] if r["run"] in wanted and r["part"] == "open"]
