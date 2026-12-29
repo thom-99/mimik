@@ -14,7 +14,7 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
-pub const FORMAT: u32 = 21;
+pub const FORMAT: u32 = 22;
 /// Oldest format that is still read. Long-read models of format 20 have no quality courses.
 const OLDEST: u32 = 20;
 /// Unpacked size that no model comes near. A small file can unpack to more than fits in memory.

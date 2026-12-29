@@ -26,10 +26,12 @@ use std::fmt::Write;
 use std::ops::Range;
 use std::path::Path;
 
-/// Stretches of this many reference bases have a quality level of their own, because quality drifts along a read.
-/// Short stretches follow the courses of real reads. Long ones are drawn one after another.
+/// Quality drifts along a read. Its level is the mean over this many reference bases, for nanopore and for HiFi reads.
 const SHORT: usize = 150;
 const WIDE: usize = 500;
+/// The level changes this many times on the way from one such mean to the next that shares no base with it. An odd number, so that a mean
+/// lies around its place. With one change only, reads show steps at places that every read has in common.
+const STEPS: usize = 5;
 /// Models of format 20 do not say how long their stretches are.
 fn first_stretch() -> usize { WIDE }
 fn no_limit() -> f64 { 1.0 }
@@ -177,7 +179,8 @@ pub struct Long {
     /// Edges of the length groups and the weight of each read group within them, [length group][read group].
     pub spans: Vec<usize>,
     pub groups: Vec<f32>,
-    /// Length of a stretch in reference bases, and the levels of the stretches along real reads, by read group.
+    /// Length of a stretch in reference bases, and the levels of the stretches along real reads, by read group. Models before format 22
+    /// took the mean of the stretch alone, later ones take that of `STEPS` stretches around it. To write reads it makes no difference.
     #[serde(default = "first_stretch")]
     pub stretch: usize,
     #[serde(default)]
@@ -610,7 +613,8 @@ fn place(steps: &[Step], j: usize, reverse: bool, size: usize) -> usize {
     stretch(if reverse { b - steps[j].start - steps[j].len } else { steps[j].start - a }, b - a, size)
 }
 
-/// Mean quality of every stretch in reading direction. An empty stretch repeats the one before.
+/// Mean quality around every stretch in reading direction, from `STEPS` stretches or those of them that the read has. Without a base
+/// there it repeats the one before.
 fn means_of(r: &Read, steps: &[Step], bases: &[(usize, usize, Role)], size: usize) -> Vec<f64> {
     let last = &steps[steps.len() - 1];
     let mut sum = vec![(0.0, 0.0); stretches(last.start + last.len - steps[0].start, size)];
@@ -620,7 +624,12 @@ fn means_of(r: &Read, steps: &[Step], bases: &[(usize, usize, Role)], size: usiz
         *x = (x.0 + r.qual[q] as f64, x.1 + 1.0);
     }
     let mut before = 0.0;
-    sum.iter().map(|x| { if x.1 > 0.0 { before = x.0 / x.1 } before }).collect()
+    (0..sum.len()).map(|i| {
+        let near = &sum[i.saturating_sub(STEPS / 2)..(i + STEPS / 2 + 1).min(sum.len())];
+        let (all, n) = near.iter().fold((0.0, 0.0), |x, y| (x.0 + y.0, x.1 + y.1));
+        if n > 0.0 { before = all / n }
+        before
+    }).collect()
 }
 
 /// A random piece with this share of `n` places. Pieces of all reads represent the few poor ones, which hold a large
@@ -788,7 +797,7 @@ fn allele(s: &Step) -> Option<i64> {
 
 pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) -> Result<(Long, Made)> {
     let (guided, budget) = (effort.guided, SAMPLE * effort.budget);
-    let stretch = if guided { SHORT } else { WIDE };
+    let stretch = if guided { SHORT } else { WIDE } / STEPS;
     // Pass one finds read lengths, qualities and the read quality that marks the better 60%.
     let mut means = vec![0u64; 94 * 64];
     let mut lengths: Vec<u32> = Vec::new();
@@ -962,7 +971,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             drift[(group * (LEVELS + 1) + before) * LEVELS + level] += 1.0;
             before = level;
         }
-        if guided { courses[group].push(levels.iter().map(|&x| x as u8).collect()) }
+        courses[group].push(levels.iter().map(|&x| x as u8).collect());
         let wanted = piece(steps.len(), keep, least, &mut rng);
         if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &[RUN; 4], wanted, &mut data) }
         let source = &seq[steps[0].start..steps[ends].start + steps[ends].len];
@@ -1073,7 +1082,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     let mut model = Long {
         glue: glued.len() as f32 / ragged_seen.max(1.0), glued: thin(glued, FOLDS),
         reads, mean_identity: identity / informative.max(1) as f64, shortest, longest, lengths: histogram, cap, size, foreign,
-        stretch, courses: if guided { courses.into_iter().map(|x| thin(x, COURSES)).collect() } else { Vec::new() },
+        stretch, courses: courses.into_iter().map(|x| thin(x, COURSES)).collect(),
         joint: vec![1.0; NEAR * TOGETHER], recent, stands, more: more.iter().map(|x| x.0 / x.1.max(1.0)).collect(),
         adapters: clips.map(|x| Adapter::find(&x)), slips: noticed(slips.learn(k, READS), effort.seed), worst: (worst * 1.0001).min(1.0),
         ragged: ragged.iter().map(|x| x / ragged_seen.max(1.0)).collect(), ragged_size, ragged_quality, drift, odds: vec![1.0; LONG * PARTS[3]], tilt: untilted(&alphabet, &used, ROLES), alphabet, net,
@@ -1975,13 +1984,42 @@ mod tests {
         r.qual = (0..1000).map(|i| if i < 3 * SHORT { 10 } else { 30 }).collect();
         let (mut steps, mut bases) = (Vec::new(), Vec::new());
         walk(&r, &genome, &mut steps, &mut bases);
-        let mut means = [30.0; 7];
-        means[..3].fill(10.0);
-        assert_eq!(means_of(&r, &steps, &bases, SHORT), means);
-        // The last stretch takes the 100 bases that are left over. Read backwards, they come first and shift the edge.
+        // Five stretches of 150 bases lie around every place, fewer at the ends of the read. The seventh has 100 bases.
+        let means = means_of(&r, &steps, &bases, SHORT);
+        // Poor bases and all bases around each of them.
+        let wanted = [(450, 450), (450, 600), (450, 750), (300, 750), (150, 700), (0, 550), (0, 400)].map(|(poor, all)| 30.0 - 20.0 * poor as f64 / all as f64);
+        assert!(means.len() == 7 && means.iter().zip(wanted).all(|(a, b)| (a - b).abs() < 1e-9), "{means:?}");
+        // Read backwards, the good bases come first, and quality falls without a jump.
         r.reverse = true;
         let back = means_of(&r, &steps, &bases, SHORT);
-        assert!(back[..3].iter().all(|&x| x == 30.0) && back[3] > 10.0 && back[3] < 30.0 && back[4..].iter().all(|&x| x == 10.0));
+        assert!(back[0] == 30.0 && back[6] == 10.0 && back.windows(2).all(|x| x[0] >= x[1] && x[0] - x[1] < 6.0), "{back:?}");
+    }
+
+    /// The fault that this mends: windows of the size of a stretch varied more where they began with one. It shows in the levels already.
+    #[test]
+    fn levels_do_not_change_in_common_steps() {
+        let (mut rng, long) = (Rng::new(3, 0), 12 * WIDE);
+        let genome: Vec<u8> = (0..long).map(|i| b"ACGT"[i % 4]).collect();
+        let swing = |size: usize, own: bool, rng: &mut Rng| {
+            let (mut steps, mut bases) = (Vec::new(), Vec::new());
+            let mut sums = [0.0; 2];
+            for _ in 0..60 {
+                let mut r = read(0, &genome, vec![(Kind::Match, long)]);
+                // Quality changes at places of its own.
+                let (mut q, mut left) = (20, 0);
+                r.qual = (0..long).map(|_| { if left == 0 { (q, left) = (10 + rng.below(30) as u8, 1 + rng.below(1000)) } left -= 1; q }).collect();
+                walk(&r, &genome, &mut steps, &mut bases);
+                let means = if own { r.qual.chunks(size).map(|x| x.iter().map(|&q| q as f64).sum::<f64>() / size as f64).collect() } else { means_of(&r, &steps, &bases, size) };
+                let level: Vec<f64> = (0..long).map(|i| means[stretch(i, long, size)]).collect();
+                for (sum, from) in sums.iter_mut().zip([0, WIDE / 2]) {
+                    let w: Vec<f64> = level[from..].chunks_exact(WIDE).map(|x| x.iter().sum::<f64>() / WIDE as f64).collect();
+                    *sum += w.windows(2).map(|x| (x[1] - x[0]).powi(2)).sum::<f64>() / (w.len() - 1) as f64;
+                }
+            }
+            (sums[0] - sums[1]) / (sums[0] + sums[1])
+        };
+        let (steps, smooth) = (swing(WIDE, true, &mut rng), swing(WIDE / STEPS, false, &mut rng));
+        assert!(steps > 0.2 && smooth.abs() < 0.05, "{steps} {smooth}");
     }
 
     #[test]
