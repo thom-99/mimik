@@ -52,7 +52,7 @@ CLIPS = [5, 6]        # where `realism.measure` keeps the clipped ends of long r
 GENOME = 3_000_000    # of every genome in a panel
 # Models that a final test is about, with the runs they are held against. Two platforms write other quality values since their
 # last update, and a model writes one kind. NovaSeq 6000 is not here, as its model passed the first final test and stayed.
-TESTS = {"miseq": ("miseq", "whole scale"), "hiseq-2500": ("hiseq-2500", "whole scale"), "nextseq-2000": ("nextseq-2000", "older"), "nextseq-2000-q40": ("nextseq-2000", "newer"),
+TESTS = {"miseq": ("miseq", "whole scale"), "nextseq-2000": ("nextseq-2000", "older"), "nextseq-2000-q40": ("nextseq-2000", "newer"),
          "novaseq-x": ("novaseq-x", "older"), "novaseq-x-q9": ("novaseq-x", "newer"), "revio-hifi": ("revio-hifi", "older"), "sequel2-hifi": ("sequel2-hifi", "whole scale"),
          "ont-r10-sup": ("ont-r10-sup", "whole scale"), "ont-r10-hac": ("ont-r10-hac", "whole scale")}
 RESULTS, FORMER = HERE / "final2.json", Path("data/models-before-20261229")

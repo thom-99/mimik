@@ -1,11 +1,4 @@
 {
-  "hiseq-2500": {
-    "instrument": "HiSeq 2500",
-    "chemistry": "rapid run, 2 x 250",
-    "reads_from": "18 runs of microbes, each from another study and held against the genome of its own sample: SRR12123467, SRR8200489, SRR35159771, SRR9847396, SRR23821306, SRR12217173, ERR4314131, SRR8034150, SRR14360276, SRR23981327, SRR3750600, SRR5188280, SRR10032644, SRR10058594, SRR11447435, SRR6310833, SRR15342704, SRR4449162",
-    "licence": "public in the Sequence Read Archive",
-    "limits": "The model writes the average of many laboratories, --vary-run a run of its own. The human runs of NIST (Genome in a Bottle) hold about half as many errors again as it writes. Learned from microbes only."
-  },
   "miseq": {
     "instrument": "MiSeq",
     "chemistry": "2 x 301, any kit",
