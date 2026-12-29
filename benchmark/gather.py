@@ -13,6 +13,7 @@ python benchmark/gather.py show                what became of every run
 import csv
 import fcntl
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -88,7 +89,7 @@ def ask(url, data=None, tries=5):
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 return None
-        except OSError:
+        except (OSError, http.client.HTTPException):  # the latter where a long answer breaks off
             pass
         time.sleep(15 * (i + 1))
     raise OSError(f"no answer from {url[:80]}")

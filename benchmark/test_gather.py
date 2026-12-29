@@ -306,6 +306,12 @@ class Relatives(unittest.TestCase):
 
 
 class Wide(unittest.TestCase):
+    def test_an_answer_that_breaks_off_is_asked_for_again(self):
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.side_effect = [gather.http.client.IncompleteRead(b"half"), b"whole"]
+        with mock.patch.object(gather.urllib.request, "urlopen", return_value=reply), mock.patch("time.sleep"):
+            self.assertEqual(gather.ask("https://example.org"), b"whole")
+
     def test_every_kind_of_organism_is_drawn_and_partly_sealed(self):
         rows = lambda g, n, name: [dict(run_accession=f"{g}{i}", study_accession=f"S{g}{i}", sample_accession=f"B{i}", scientific_name=f"{name} x{i // 3}", strain="N2" if i % 2 else "wild", sample_title="", experiment_title="", center_name=f"{g} {i}",
                                         library_source="GENOMIC", library_selection="RANDOM", read_count="9000000", base_count="2700000000", first_public=f"{g} {i}") for i in range(n)]
