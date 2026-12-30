@@ -20,6 +20,31 @@ target/release/mimik dna --reference genome.fa --model my.mimik --coverage 30x -
 
 To imitate one run of your own, train on its reads. In the final test, 6 to 22 Mb of reads were enough to come clearly closer to the run than the models that then came with Mimik on NovaSeq 6000, NovaSeq X and MiSeq. On HiSeq 2500, nanopore and Revio there was little or no difference. On Sequel II, 6 to 9 Mb were too few, and the model that comes with Mimik was closer. Training needs a region covered 8x or more.
 
+## Where the project stands
+
+State: 30 December 2026. Results named here are from development and not from a sealed test. What is under way is not yet part of the code and models in this repository.
+
+**Being done now**
+
+- **Repeats of two letters, such as CACACACA.** Mimik gets their length wrong far too seldom. In human reads of nanopore SUP, a repeat of 28 to 39 letters has a wrong length in about a third of real reads and in 5% of simulated ones. PacBio shows the same fault. There are two causes: training hides nearly all long repeats, because people differ from each other there, and Mimik adds random letters where a machine adds another "CA". Two repairs are being compared.
+- **Models for any organism.** Most models learned from bacteria or from human cells only. On PacBio Sequel II, learning from animals, plants, fungi, protists and archaea as well made reads of organisms the model never saw a little more real: a classifier recognised them 87.2% of the time instead of 88.6% (50% would be guessing). The same test is running for Illumina NovaSeq 6000.
+
+**Done, and still to be built into the models**
+
+- **Nanopore data.** A wider search of the public archives found new laboratories: usable open ones went from 3 to 6 for HAC and from 18 to 24 for SUP.
+- **Starts of nanopore reads.** Real reads begin poorly, and those of Mimik begin too well. For SUP a change removes 44% of that gap. For HAC and PacBio it helped too little and is not used.
+- **PacBio and nanopore SUP models** that follow the quality along a read better are trained but not released.
+
+**Next**
+
+1. Finish the repeats, and name the models that need new training for it.
+2. Train nanopore HAC again, then SUP, with the new laboratories. A new model is kept only if it beats the present one. HAC is the weakest platform and may be dropped if this does not help.
+3. If varied genomes help on NovaSeq 6000 too, do the same for the other machines.
+4. Release the better long-read models.
+5. Later: errors that recur at the same place on NovaSeq X, PacBio molecules that are poor throughout, a test with variant callers, and a full speed test.
+
+**Known weak points:** nanopore HAC, long repeats, human reads of models that learned from microbes, and errors that recur at one place on NovaSeq X, which happen too seldom in Mimik's reads.
+
 ## How real are the reads?
 
 Mimik was tested twice on sealed runs that nobody had looked at. A classifier learned to tell two real runs apart, and then had to do the same with a simulated run. The question is whether Mimik's reads lie further from a real run than another real run does.
