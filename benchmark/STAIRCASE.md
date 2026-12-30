@@ -145,3 +145,27 @@ So step 2 was wrong to say that nothing tells the network that the end is near. 
 3. the distance on human reads does not rise by more than 0.1.
 
 If it passes for one platform and not for another, only the former gets it. The first run of a read teaches the network nothing either (`known` leaves out both ends). Whether that matters is seen in what is left of the gap.
+
+**Outcome: Nanopore SUP passes, Nanopore HAC and PacBio Sequel II do not.** Means of three copies:
+
+| | SUP | HAC | PacBio Sequel II |
+|---|---:|---:|---:|
+| 1. Gap in the six numbers, before | 3.56 | 4.21 | 0.52 |
+| after | 1.98 | 3.30 | 0.41 |
+| change (asked: a third less) | **-44%** | -22% | -21% |
+| 2. Distance on the same genome (asked: not above +0.05) | -0.03 (-0.06 to -0.01) | -0.02 (-0.07 to +0.03) | +0.01 (-0.01 to +0.02) |
+| 3. Human reads, before | 1.87 | 1.33 | 2.03 |
+| after (asked: not above +0.1) | 1.86 | 1.32 | 1.97 |
+
+It harmed nothing and helped the ends everywhere, but only SUP reaches the mark that was set. So whole courses are a setting of the model (`whole`, off if absent) and not a change for all. Without it the five long-read models write the same reads as before, byte for byte.
+
+**What is left at the ends of SUP reads.** Quality minus that of the middle, letters 1 to 10, 11 to 30 and 31 to 100 from each end:
+
+| | First 10 | 11 to 30 | 31 to 100 | 31 to 100 | 11 to 30 | Last 10 |
+|---|---:|---:|---:|---:|---:|---:|
+| Real reads | -12.0 | -6.0 | -2.3 | -1.0 | -2.5 | -8.6 |
+| Before | -7.3 | -2.1 | 0.3 | -0.5 | -0.5 | -1.0 |
+| Whole courses | -8.7 | -4.0 | -1.0 | -1.0 | -2.9 | -3.9 |
+
+The first and the last ten letters are still too good by 3 to 5. One stretch of a course is 30 letters long, so it cannot tell the outermost ten from the next twenty. The network could, but it never learned from the first and the last run of a read, as `known` leaves both out in training. This is the next thing to try, and **it needs new training**: let both runs teach, and tell the network how far the nearer end is. A test would take three copies of SUP against the three that exist, with the same six numbers.
+

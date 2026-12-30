@@ -437,9 +437,9 @@ def listed():
         if not (model := written(text)):
             continue
         key = r["study"], f"dna_r10.4.1_e8.2_400bps_{model[0]}@v{model[1]}.0"
-        word = NAMED.search(text) or NUMBER.search(text)
+        word = NAMED.search(text) or FILED.search(text) or NUMBER.search(text)
         if key not in out or out[key]["proof"] != "named" and drawn.get(r["study"], {}).get("run") == r["run"]:
-            at = max(0, (word or TOOL.search(text)).start() - 80)
+            at = max(0, (word or INSIDE.search(text) or MONTH.search(text) or TOOL.search(text)).start() - 80)
             out[key] = dict(run=r["run"], species=r["species"], lab=r["lab"], date=r["date"], reads=int(r["reads"] or 0), bases=int(r["bases"] or 0), proof="told" if word else "inferred", said=" ".join(text[at:at + 200].split()))
             if MADE.search(f"{text} {r['species']}"):
                 out[key]["plain"] = False   # duplex, corrected, enriched or of many organisms
@@ -652,6 +652,8 @@ def corrected(near, folder, reads, rounds=3, sure=20):
         pysam.index(str(folder / "near.bam"))
         done = subprocess.run(["samtools", "consensus", "-a", "--config", "r10.4_sup", "--min-MQ", str(sure), "--show-del", "no", "--show-ins", "yes", "near.bam"], cwd=folder, capture_output=True, text=True, check=True)
         best = 0, plain(done.stdout)
+        if not re.search("[ACGT]", re.sub(">.*", "", best[1])):
+            raise LookupError("hardly any read belongs to the genome of the sample")
     return best[1]
 
 

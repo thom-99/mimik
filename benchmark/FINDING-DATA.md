@@ -157,7 +157,7 @@ python benchmark/gather.py list            # writes nanopore-runs.json
 
 ## 9. What is known already: `nanopore-runs.json`
 
-One run of each of 369 studies whose basecaller model is known, usable or not. Look here before you search again.
+One run of each of 568 studies whose basecaller model is known, usable or not. Look here before you search again.
 
 | Field | Meaning |
 |---|---|
@@ -171,13 +171,14 @@ One run of each of 369 studies whose basecaller model is known, usable or not. L
 
 | Model | Studies | Laboratories |
 |---|---:|---:|
-| SUP 5.0 | 102 | 83 |
-| **SUP 5.2** | **101** | **54** |
-| SUP 4.3 | 63 | 45 |
-| SUP 4.2 | 33 | 27 |
-| HAC 5.0 | 14 | 13 |
-| HAC 5.2 | 10 | 9 |
-| HAC 4.3 | 10 | 9 |
+| **SUP 5.2** | **177** | **61** |
+| SUP 4.3 | 144 | 65 |
+| SUP 5.0 | 138 | 99 |
+| SUP 4.2 | 59 | 30 |
+| HAC 5.0 | 19 | 18 |
+| HAC 5.2 | 18 | 17 |
+| HAC 4.2 | 12 | 9 |
+| HAC 4.3 | 12 | 11 |
 
 `gathered.json` holds every run that was drawn, with the facts found (`seen`) and every reason against it (`why`).
 
@@ -196,5 +197,5 @@ So that nobody has to look twice:
 
 1. **Two moulds** drawn but not opened because of the old download limit: SRR31967339 (*Ascochyta rabiei*) and ERR16958198 (*Trichoderma afroharzianum*), about 0.4 GB each. Remove their `data/gather/runs/RUN/seen.json`, then `gather.py open ont-r10-sup 99`.
 2. **SUP 5.2 as a model of its own.** It has as many studies as 5.0 and is what laboratories use now.
-3. **HAC** needs laboratories most: three usable ones so far. The 36 studies that say HAC without a version could be asked for it by a person.
+3. **HAC** needs laboratories most: six usable ones since 30 December. The 36 studies that say HAC without a version could be asked for it by a person.
 4. **Large genomes.** Original BAM files with an index (`.bai`) allow reading one region at full depth. Not built yet. Places where the two copies of a chromosome differ must be left out.

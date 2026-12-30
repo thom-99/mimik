@@ -110,3 +110,36 @@ The search above looked at one run of each study. This one reads the file names 
 | *Thermanaerovibrio acidaminovorans* | | 14% |
 
 The limit for HAC is 8% now and stays at 20% for SUP, whose laboratories all have 38% or more. A basecaller that the original file names is proof, also where the archive's copy, which is read for the check, has lost it. No run of the draws before changes sides.
+
+## What the draw found
+
+| | HAC | SUP |
+|---|---:|---:|
+| Studies that fit the basecaller and were not used before | 8 | 83 |
+| New laboratories drawn | 3 | 14 |
+| Sealed before any read was seen | 1 | 6 |
+| Open | 2 | 8 |
+| By rule 6 | 1 | |
+| **New laboratories of use, open** | **3** | **6** |
+| Usable open laboratories before | 3 | 18 |
+
+No model was trained. The other SUP studies were large animals and plants without a usable genome, or laboratories that had been drawn before: of 1,308 runs left out for that reason, most are of Sciensano.
+
+| New HAC laboratory | Run | Organism | Basecaller known from | Reads that fit | Errors |
+|---|---|---|---|---:|---:|
+| Aalborg University | ERR14251433 | *Methanocaldococcus jannaschii* | file | 99.7% | 1.1% |
+| Revivicor | SRR38631073 | *Escherichia coli* | MinKNOW 25.05 | 94.3% | 0.7% |
+| Heinrich Heine University | SRR39753937 | *Curvibacter* AEP2.5 | description | 92.9% | 1.1% |
+| University of Leicester | SRR38285092 | *Elymus ciliaris*, chloroplast | Dorado 7.9.8 | sealed | |
+
+The four runs of Aalborg that were asked for are all of use: ERR14251427 (99.8% of the reads fit, 1.0% errors), ERR14251415 (99.9%, 0.9%), ERR14294026 (99.0%, 1.5%) and ERR14251439 (99.1%, 1.2%). They are in `gathered.json` under `extra`, as they are no laboratories of their own. ERR14251415 is filed as *Trichormus variabilis*, but its label says PCC 7120, and that is what it is: 99.8% like GCA_000009705.1 and 85% like both genomes of *T. variabilis*.
+
+Notes on single runs:
+
+- Of six *Curvibacter* strains looked at, AEP2.5 (91% of the reads align, 98.0% the same) and AEP2.7 (99%, 96.8%) belong to the species of AEP1-3, GCA_002163715.1. The seventh was not looked at. AEP2.5 has 1,860 confident errors in a million letters, where other HAC runs have 70 to 210. No rule speaks against it, but look at that before it teaches.
+- California State University names Dorado 7.9.8 with super accurate basecalling, but only 1% of the letters have high quality. The simple basecaller wrote them.
+- The draw first held a run of MD Anderson Cancer Center (SRR40569180), as the check for contradicting kits took the sample name MB11409 for a kit of version 14. The check was mended and the run taken out unopened. The sealed runs stayed the same.
+- HAC studies that name no version and stay out: USDA (PRJNA1170244, PRJNA1148104), Kyushu Medical (PRJDB42318), Sun Yat-Sen (PRJNA1424892), Nagasaki (PRJDB40029), Westerdijk (PRJNA1124242), Indonesia (PRJNA1434713). *Pythium* of USDA (PRJNA1228585) is HAC 5.0 by its file name and date, but has no genome. The benchmark of the University of Zurich (PRJEB90249) was made before version 5.0, as [its paper](https://link.springer.com/article/10.1186/s12920-025-02305-2) says.
+- Oklahoma State University (*Theileria orientalis* from cattle blood): none of 1,500 reads touches the genome of the parasite. The reads are of the host.
+- When the draw was made, 115 further set-ups had been read, and all but five of those whose file name tells a mode. The reading goes on. What it finds later is left for another draw.
+

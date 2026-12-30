@@ -118,6 +118,14 @@ class Draw(unittest.TestCase):
             if not unknown:
                 self.assertEqual(got[1000:-1000], leaf[1000:-1000])     # the ends are hardly covered
 
+    def test_reads_of_the_host_alone_correct_no_parasite(self):
+        rng = np.random.default_rng(6)
+        host, parasite = ("".join("ACGT"[k] for k in rng.integers(0, 4, 20_000)) for _ in range(2))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gather, "sequence", return_value=f">parasite\n{parasite}\n"):
+            (Path(folder) / "r.fastq").write_text("".join(f"@r{k}\n{host[a:a + 3000]}\n+\n{'I' * 3000}\n" for k, a in enumerate(rng.integers(0, 17_000, 100))))
+            with self.assertRaises(LookupError):
+                gather.corrected(["x"], Path(folder), Path(folder) / "r.fastq")
+
     def test_a_study_is_looked_at_once_for_each_way_its_reads_were_made(self):
         def run(k, study, name): return dict(run_accession=f"E{k}", study_accession=study, instrument_model="PromethION", url=f"x/{name}.gz")
         rows = [run(k, "A", f"PAW{k}_barcode{k:02}.dorado0.8.2.bm5.0.0.{m}.sim.fastq") for k, m in enumerate(("fast", "hac", "sup") * 3)] + [run(k, "B", f"isolate{k}.fastq") for k in range(20, 25)] + [run(30, "C", "s1_hac.bam"), run(31, "C", "s1_sup.bam")]
@@ -138,7 +146,7 @@ class Draw(unittest.TestCase):
 
     def test_the_list_of_known_basecallers_says_how_each_is_known(self):
         said = lambda k, text, **more: dict(run=f"SRR{k}", study=f"PRJ{k}", species="E", lab="L", date="2025-01-01", reads="10", bases="100", text=text, files=[None]) | more
-        texts = [said(1, "Dorado 0.8.1, dna_r10.4.1_e8.2_400bps_sup@v5.0.0"), said(2, "Dorado 0.8.1 SUP"), said(3, "Dorado"), said(4, "Dorado 1.0 HAC, duplex"), said(5, "Dorado 0.8.1 SUP")]
+        texts = [said(1, "Dorado 0.8.1, dna_r10.4.1_e8.2_400bps_sup@v5.0.0"), said(2, "Dorado 0.8.1 SUP"), said(3, "Dorado"), said(4, "Dorado 1.0 HAC, duplex"), said(5, "Dorado 0.8.1 SUP"), said(7, "MinKNOW 25.05.14, high accuracy"), said(8, "", files=["a.dorado0.8.2.bm5.0.0.hac.sim.fastq.gz"])]
         named = [dict(run_accession="ERR1", study_accession="PRJ5", scientific_name="E", center_name="L", first_public="2025-01-01", read_count="10", base_count="100", url="x.bam", models=[gather.KINDS["ont-r10-sup"][0]]),
                  dict(run_accession="ERR2", study_accession="PRJ6", models=[])]
         runs = [dict(run="SRR1", study="PRJ1", part="sealed"), dict(run="ERR1", study="PRJ5", part="open", why=[])]
@@ -146,7 +154,8 @@ class Draw(unittest.TestCase):
             (Path(folder) / "ont.jsonl").write_text("".join(gather.json.dumps(r) + "\n" for r in named))
             got = {r["study"]: r for r in gather.listed()}
         self.assertEqual({s: (r["proof"], r["model"][-10:], r.get("state"), r.get("plain", True)) for s, r in got.items()},
-                         {"PRJ1": ("told", "sup@v5.0.0", "sealed, never open", True), "PRJ2": ("inferred", "sup@v5.0.0", None, True), "PRJ4": ("inferred", "hac@v5.2.0", None, False), "PRJ5": ("named", "sup@v5.0.0", "of use", True)})
+                         {"PRJ1": ("told", "sup@v5.0.0", "sealed, never open", True), "PRJ2": ("inferred", "sup@v5.0.0", None, True), "PRJ4": ("inferred", "hac@v5.2.0", None, False), "PRJ5": ("named", "sup@v5.0.0", "of use", True),
+                          "PRJ7": ("inferred", "hac@v5.0.0", None, True), "PRJ8": ("told", "hac@v5.0.0", None, True)})
 
     def test_what_is_written_about_an_experiment(self):
         text = """<EXPERIMENT_PACKAGE><EXPERIMENT><TITLE>WGS of a yeast</TITLE><DESIGN><DESIGN_DESCRIPTION>Dorado 0.8.1 SUP</DESIGN_DESCRIPTION><LIBRARY_DESCRIPTOR><LIBRARY_NAME>Y1</LIBRARY_NAME><LIBRARY_SELECTION>RANDOM</LIBRARY_SELECTION></LIBRARY_DESCRIPTOR></DESIGN></EXPERIMENT>
