@@ -14,6 +14,7 @@ python benchmark/character.py judge PROFILE LABEL OTHER          which of two wa
 python benchmark/character.py loo PROFILE                        every run predicted from the others, without any simulation
 
 Runs of many.py lie on genomes of their own. For them, `loo`, `measure` and `store` take PROFILE:KIND, such as miseq:"whole scale".
+PROFILE:KIND:FOLDER takes the runs that a folder of data/train lists in its runs.json.
 """
 
 import gzip
@@ -120,11 +121,17 @@ def alone(args):
     return Set(profile, run, {**rows, "depth": depth}, sums(known)), leaning(depth, gc, own=True)
 
 
-def gathered(profile, kind, amount=30_000):
+def gathered(profile, kind, amount=30_000, folder=None):
     """The training runs of a model of many.py and how their coverage follows GC. All give as many molecules."""
     import many
     from concurrent.futures import ProcessPoolExecutor
-    runs = [r["run"] for r in many.parts(profile, kind)[0] if not r.get("plastid")]   # a chloroplast says little about coverage and lengths
+    learn = many.parts(profile, kind)[0]
+    if folder:
+        taught, book = json.loads((many.TRAINED / folder / "runs.json").read_text()), many.gather.book()[profile]
+        learn = [r for r in book["runs"] + book.get("extra", []) if r["run"] in taught]
+        if len(learn) != len(taught.keys() - {"human"}):
+            raise SystemExit(f"{folder}: some of its runs are in no draw")
+    runs = [r["run"] for r in learn if not r.get("plastid")]   # a chloroplast says little about coverage and lengths
     amount = amount if many.gather.KINDS[profile][2] else amount // 10
     with ProcessPoolExecutor(4) as pool:
         found = dict(zip(runs, pool.map(alone, [(profile, kind, r, amount) for r in runs])))
@@ -133,9 +140,9 @@ def gathered(profile, kind, amount=30_000):
 
 def known(name):
     """Characters of the training runs of a model, or of all runs at hand where none is marked as one."""
-    profile, _, kind = name.partition(":")
+    profile, kind, folder = (name.split(":") + ["", ""])[:3]
     if kind:
-        sets, lean = gathered(profile, kind)
+        sets, lean = gathered(profile, kind, folder=folder)
         return characters(profile, list(sets), sets=sets, lean=lean)
     real = names(profile, "mimik")[0]
     return characters(profile, [r for r in real if r.startswith("train-")] or real)

@@ -144,7 +144,7 @@ def add(train, panel, models):
             made, had = habit(observe(sequences(panel / "ref.fa"), [simulated(model, panel, Path(t))]), truth=True)
         m["profile"]["pairs"] = [round(x, 7) for x in table(real, made)]
         with open(out, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as f:
-            f.write(json.dumps(m).encode())
+            f.write(json.dumps(m, separators=(",", ":")).encode())
         print(out, "wrong lengths, real and own:", ", ".join(f"{low}+ {1 - a[FAR]:.1%} {1 - b[FAR]:.1%}" for low, a, b in zip(BINS, real, made)), flush=True)
 
 
