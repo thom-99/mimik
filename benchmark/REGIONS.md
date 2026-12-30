@@ -26,7 +26,7 @@ State: 29 December 2026. Proposed by the owner of the project.
 
 **1. In bacteria, long reads go wrong in the right places.** Runs of one letter up to 9, GC from 20 to 80% and repeats are within a factor of 1.5, with one exception each: short repeats of 3 to 6 letters on Revio (substitutions, 0.52), and very low GC on SUP (1.86).
 
-**2. Long repeats of two letters are too clean on PacBio.** In human reads, Revio makes 0.28 times the errors it should there (0.20 without the careful step) and Sequel II 20 kb 0.51 times (0.43). On Sequel II and nanopore the careful step takes the finding away or leaves too few events. The network sees one run of letters at a time, with six bases on either side, and has nothing that says "tenth CA in a row".
+**2. Long repeats of two letters are too clean on PacBio.** In human reads, Revio makes 0.28 times the errors it should there (0.20 without the careful step) and Sequel II 20 kb 0.51 times (0.43). On Sequel II and nanopore the careful step takes the finding away or leaves too few events. *Corrected later that day:* I wrote here that nothing tells the network how long the repeat is. It is told, but its training people show hardly any such repeat. The cause and a cure are in [REPEATS.md](REPEATS.md).
 
 **3. Runs of 10 letters and more on Sequel II lose too many bases:** 1.94 times too many deletions in human reads (2.92 without the careful step). The model learned from bacteria, which have hardly any such runs. Revio, half of whose lessons are human, is right there.
 

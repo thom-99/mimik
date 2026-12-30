@@ -670,7 +670,7 @@ fn piece(n: usize, share: f64, least: usize, ends: bool, rng: &mut Rng) -> Range
 /// the length of their stretches.
 #[allow(clippy::too_many_arguments)]
 fn collect(r: &Read, seq: &[u8], steps: &[Step], bases: &[(usize, usize, Role)], known: &[bool],
-           index: &[usize; 94], shape: Shape, levels: (&[usize], usize), cap: &[usize; 4], wanted: Range<usize>, out: &mut Data) {
+           index: &[usize; 94], shape: Shape, levels: (&[usize], usize), cap: &[usize; 4], edges: [bool; 2], wanted: Range<usize>, out: &mut Data) {
     out.starts.push(out.ticks.len() as u32);
     // As the molecule shows them, in reading direction.
     let source = steps[0].start..steps[steps.len() - 1].start + steps[steps.len() - 1].len;
@@ -699,7 +699,7 @@ fn collect(r: &Read, seq: &[u8], steps: &[Step], bases: &[(usize, usize, Role)],
             let (q, _, role) = base(x);
             let value = index[(r.qual[q] as usize).min(93)];
             let tag = tag(role, s.len, k, own, s.change() != 0 || (gone && k == 0));
-            if inside { out.marks.push(Mark { extra: extra(tag, k, own, &qualities, shape), value: if known[j] { value as u8 } else { SKIP } }) }
+            if inside { out.marks.push(Mark { extra: extra(tag, k, own, &qualities, shape), value: if known[j] || j == 0 && edges[0] || j + 1 == steps.len() && edges[1] { value as u8 } else { SKIP } }) }
             qualities.then(x - begin, value, r.qual[q].min(93));
             k += (role != Role::Foreign) as usize;
         }
@@ -851,7 +851,6 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     // Pass two collects every difference to find variants, and the places that are covered well enough to judge.
     let mut local = vec![0u64; 94 * 64];
     let masked = masks_variants(reference);
-    let doubles: Vec<Vec<(usize, usize)>> = reference.iter().map(|c| repeat::pairs(&c.seq)).collect();
     let (mut variants, mut covered, mut depth) = (HashSet::new(), Marks::new(reference), [0i32; 4]);
     let sample = (1.4 * budget).min(aligned) as usize;
     let mut tiles = Tiles::<Pile>::new(reference, info(bam)?.sorted, memory::plan(reference, sample)?);
@@ -881,10 +880,9 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             if good { d[2 + strand] += change }
         }
         for s in &steps {
+            // Where known variants are masked, nobody has to look for them.
+            if masked { break }
             if let Some(a) = allele(s) {
-                // Where known variants are masked, nobody has to look for them, but for repeats, as masks tell little about those.
-                let near = || { let d = &doubles[r.contig]; d.get(d.partition_point(|x| x.1 + 2 < s.start)).is_some_and(|x| x.0 <= s.start + s.len + 2) };
-                if masked && !near() { continue }
                 let found = &mut tiles.at(r.contig, s.start).found;
                 let before = found.len();
                 let list = &mut found.entry((s.start % TILE) as u32).or_insert_with(|| (s.len, Vec::new())).1;
@@ -919,8 +917,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     let (mut folds, mut glued) = (Vec::new(), Vec::new());
     let mut courses = vec![Vec::new(); READS];
     let mut trials: Vec<(Vec<u8>, usize, usize)> = Vec::new();
-    // By how much reads show repeats of two letters longer.
-    let mut doubled: HashMap<(u32, u32), Vec<i32>> = HashMap::new();
+    let teach = std::env::var_os("MIMIK_EDGES").is_some();
     let mut middles = Middles::new(reference);
     let (mut placed, some, mut lot) = (Vec::new(), PLACED / total as f64, Rng::new(effort.seed, 2));
     let (mut identity, mut informative, mut reads, mut real) = (0.0, 0u64, 0u64, Counts::new(k));
@@ -941,13 +938,6 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             open && ![j - 1, j, j + 1].iter().any(|&i| variants.contains(&(r.contig, steps[i].start)))
         };
         let mut known: Vec<bool> = (0..steps.len()).map(known).collect();
-        // A repeat that changed by whole units belongs to a table of its own, or to the sample.
-        repeat::changes(&r.ops, r.start, &doubles[r.contig], |i, change| {
-            doubled.entry((r.contig as u32, i as u32)).or_default().push(change);
-            if change == 0 || change % 2 != 0 { return }
-            let (from, to) = doubles[r.contig][i];
-            for j in steps.partition_point(|s| s.start + s.len < from)..steps.partition_point(|s| s.start <= to) { known[j] = false }
-        });
         let group = part(&groups, usual(r));
         for (j, s) in steps.iter().enumerate() {
             if !known[j] { continue }
@@ -1002,8 +992,10 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             before = level;
         }
         courses[group].push(levels.iter().map(|&x| x as u8).collect());
+        // The first and last run are cut by the read, so their length teaches nothing, but their qualities do.
+        let edges = [(0, 1), (ends, ends - 1)].map(|(j, next)| teach && covered.get(r.contig, steps[j].start) && [j, next].iter().all(|&i| code(steps[i].base) < 4 && !variants.contains(&(r.contig, steps[i].start))));
         let wanted = piece(steps.len(), keep, least, !guided, &mut rng);
-        if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &[RUN; 4], wanted, &mut data) }
+        if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &[RUN; 4], edges, wanted, &mut data) }
         let source = &seq[steps[0].start..steps[ends].start + steps[ends].len];
         let size = source.len().min(TRIAL);
         let start = rng.below(source.len() - size + 1);
@@ -1078,7 +1070,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             let known: Vec<bool> = (0..n).map(|j| j > 0 && j + 1 < n && steps[j - 1..=j + 1].iter().all(|s| code(s.base) < 4)).collect();
             let levels: Vec<usize> = means_of(r, &steps, &bases, stretch).iter().map(|&x| part(&cuts, x)).collect();
             let wanted = piece(n, (UNSEEN * 1.35 / all).min(1.0), LEAST, !guided, &mut rng);
-            if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &cap, wanted, &mut unseen) }
+            if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &cap, [false; 2], wanted, &mut unseen) }
             Ok(())
         })?;
         classify(&mut unseen, &recent, shape);
@@ -1145,10 +1137,6 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
         correct(&mut model.odds, &mut model.joint, &mut model.tilt, &real, &written);
         agreement.correct(&Agreement::of(written.readings), 0.5, &mut model.site);
     }
-    // Only now, as the counts above leave these changes out.
-    let mut doubled: Vec<_> = doubled.into_iter().collect();
-    doubled.sort_unstable_by_key(|x| x.0);
-    model.pairs = repeat::habit(doubled.into_iter().map(|((c, i), all)| { let (a, b) = doubles[c as usize][i as usize]; (b - a, all) }));
     report("Comparing with real reads", 1.0);
     Ok((model, made))
 }
@@ -2186,7 +2174,7 @@ mod tests {
             }
             walk(&r, &genome, &mut steps, &mut bases);
             let mut d = Data::default();
-            collect(&r, &genome, &steps, &bases, &vec![true; steps.len()], &index, shape, (&[7], WIDE), &[RUN; 4], 0..steps.len(), &mut d);
+            collect(&r, &genome, &steps, &bases, &vec![true; steps.len()], &index, shape, (&[7], WIDE), &[RUN; 4], [false; 2], 0..steps.len(), &mut d);
             seen.push((d.ticks.iter().map(|t| (t.rows, t.outcome, t.at)).collect::<Vec<_>>(), d.marks.iter().map(|m| (m.extra, m.value)).collect::<Vec<_>>()));
         }
         assert_eq!(seen[0], seen[1]);
@@ -2194,7 +2182,7 @@ mod tests {
         let r = read(0, b"GATTGACGGACCATG", vec![(Kind::Match, 2), (Kind::Deletion, 1), (Kind::Match, 4), (Kind::Insertion, 1), (Kind::Match, 8)]);
         walk(&r, reference, &mut steps, &mut bases);
         let mut d = Data::default();
-        collect(&r, reference, &steps, &bases, &vec![true; steps.len()], &index, shape, (&[7], WIDE), &[RUN; 4], 2..5, &mut d);
+        collect(&r, reference, &steps, &bases, &vec![true; steps.len()], &index, shape, (&[7], WIDE), &[RUN; 4], [false; 2], 2..5, &mut d);
         assert_eq!(d.ticks.iter().map(|t| (t.rows, t.outcome)).collect::<Vec<_>>(), seen[0].0[2..5].iter().map(|t| (t.0, t.1)).collect::<Vec<_>>());
         assert_eq!(d.marks.len() as u32, seen[0].0[5].2 - seen[0].0[2].2);
         assert_eq!(seen[0].0[2].1, [2, 3, 0]); // T run one shorter

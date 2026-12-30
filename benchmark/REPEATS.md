@@ -29,3 +29,31 @@ State: 30 December 2026. Asked for by the owner of the project after REGIONS.md,
 3. at least half of the insertions of two and more letters in such repeats continue them.
 
 If both ways pass, the one without new training is taken unless the other leaves a gap smaller by 0.1. Without the table, reads must stay the same byte for byte.
+
+# Results, 30 December 2026
+
+**The table passes on all five long-read models, telling the network does not help, and a trainer that learns the table by itself was not taken.** No model has to be trained again for this.
+
+| Gap in wrong lengths, three copies | Before | With the table |
+|---|---:|---:|
+| PacBio Revio | 1.08, 1.25, 1.29 | 0.20, 0.23, 0.21 |
+| PacBio Sequel II | 0.82, 0.86, 1.12 | 0.30, 0.25, 0.15 |
+| PacBio Sequel II 20 kb | 0.91, 0.80, 1.07 | 0.27, 0.17, 0.29 |
+| Nanopore HAC | 1.24, 1.02, 0.96 | 0.16, 0.25, 0.19 |
+| Nanopore SUP | 1.09, 1.17, 0.97 | 0.20, 0.17, 0.20 |
+
+| Mean of three copies | Insertions that continue the repeat | Distance to human reads, before and after | Open runs of other laboratories |
+|---|---:|---:|---:|
+| PacBio Revio | 93% | 1.20, 1.23 | +0.01 (0.00 to +0.02) |
+| PacBio Sequel II | 82% | 2.05, 2.06 | +0.00 (0.00 to +0.01) |
+| PacBio Sequel II 20 kb | 76% | 1.30, 1.27 | not tested |
+| Nanopore HAC | 76% | 1.33, 1.34 | +0.00 (-0.03 to +0.03) |
+| Nanopore SUP | 82% | 1.87, 1.87 | running |
+
+**Real lessons for the network** (three copies for PacBio Revio, with the repeats of its training people shown): gaps of 1.44, 1.60 and 1.26, and only 32% of the insertions continue the repeat. This fails. The training people have only 15 clear places of 20 and more letters, far too few for a network.
+
+**A trainer that finds the table itself** (three copies for PacBio Revio, branch `repeats-learn`). A first version showed the network all repeats: gaps 0.29, 0.18, 0.19, but 1.33 from human reads instead of 1.20. A second one showed it only those where the sample has the length of the reference: 0.18, 0.20, 0.27, but 1.31. Both rise by more than the 0.05 allowed. Shown repeats also bring in reads from regions that were hidden before, and the statistics of the model move with them. So models are trained as before, and `repeats.py` adds the table. **`mimik train` does not give the models of users such a table yet.**
+
+**A fault in the HAC table above.** Its training cells come from four people. The script that was judged kept people apart for SUP but not for HAC, so some differences between people counted as errors. That is why HAC then gets 46 to 53% of the repeats of 28 to 39 letters wrong, where real reads have 39%. `repeats.py` keeps them apart. The next HAC models get that table and are judged again.
+
+Slightly too many errors remain above 27 letters on most platforms.

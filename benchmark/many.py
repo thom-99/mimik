@@ -19,6 +19,7 @@ library: short reads are cut to one length, and only whole ones from longer frag
 The difference is taken in units of d', which has no upper end where areas do: 0.76 stands for one, 0.92 for two and 0.98 for three
 standard deviations between two sets."""
 
+import collections
 import fcntl
 import gzip
 import hashlib
@@ -243,19 +244,20 @@ def train(profile, kind, learn=None, name="many", human=None, shares=1):
 
 def mix(profile, kind, human, million, one=False):
     """Long reads of human cells and of all training runs, half the bases each or as many from the cells as from any other laboratory. Every laboratory gives as many, from places in its genome
-    that lie apart, so that a model learns neither one genome nor one laboratory by heart."""
+    that lie apart, so that a model learns neither one genome nor one laboratory by heart. Runs of one laboratory share its part."""
     source, root = TRAINED / human, TRAINED / f"{profile}-{kind.replace(' ', '-')}-mixed"
     aside(root, "built again")
     root.mkdir(parents=True)
     learn = parts(profile, kind)[0]
-    people = million * 1e6 / (len(learn) + 1 if one else 2)
-    each = (million * 1e6 - people) / len(learn)
+    labs = collections.Counter(r.get("lab") or r["run"] for r in learn)
+    people = million * 1e6 / (len(labs) + 1 if one else 2)
     with pysam.AlignmentFile(str(source / "train.bam")) as f:
         share = min(0.99999, people / sum(r.query_length or 0 for r in f if not r.flag & 0x904))
     subprocess.run(["samtools", "view", "-b", "-s", f"{7 + share:.5f}", "-o", str(root / "human.bam"), str(source / "train.bam")], check=True)
     bams, texts, table = ["human.bam"], ([(source / "ref.fa").read_text()], [(source / "masked.fa").read_text()]), {"human": round(share, 3)}
     for row in learn:
         run = row["run"]
+        each = (million * 1e6 - people) / len(labs) / labs[row.get("lab") or run]
         ref, known = genome(run)
         places = pieces(known, SPAN[False], max(1, round(each / DEEP / SPAN[False])), zlib.crc32(run.encode()))
         got = molecules(home(run) / "map.bam", False, places)
