@@ -1,7 +1,7 @@
 """Repeats of two letters, such as CACACACA: how often a machine reads them too short or too long by whole units.
 
-python benchmark/repeats.py add TRAINFOLDER MODEL PANEL OUT   gives a model the table of its training reads, less what it does by itself
-python benchmark/repeats.py gap PANEL FOLDER...               wrong lengths in simulated reads against the real ones of data/panel/PANEL
+python benchmark/repeats.py add TRAINFOLDER PANEL MODEL=OUT...   gives models the table of these training reads, less what they do by themselves
+python benchmark/repeats.py gap PANEL FOLDER...                  wrong lengths in simulated reads against the real ones of data/panel/PANEL
 
 A sample may differ from the reference, and its two copies from each other. So every place has one or two true lengths and every class
 of length one habit of the machine, and both are found in turns. See REPEATS.md.
@@ -131,21 +131,21 @@ def simulated(model, panel, folder, deep=1, cores=2):
     return folder / "map.sam"
 
 
-def add(train, model, panel, out):
-    """The table comes from the training reads alone. The panel only lends its genome to the model's own reads."""
+def add(train, panel, models):
+    """The table comes from the training reads alone. The panel only lends its genome to the models' own reads."""
     train, panel = Path(train), PANELS / panel
     real, reads = habit(observe(sequences(train / "ref.fa"), [train / "train.bam"], persons(train)))
-    with tempfile.TemporaryDirectory(dir=Path(out).parent) as t:
-        made, had = habit(observe(sequences(panel / "ref.fa"), [simulated(model, panel, Path(t))]), truth=True)
-    with gzip.open(model, "rt") as f:
-        m = json.load(f)
-    if m["profile"].get("pairs"):
-        raise SystemExit(f"{model} has a table already")
-    m["profile"]["pairs"] = [round(x, 7) for x in table(real, made)]
-    with open(out, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as f:
-        f.write(json.dumps(m).encode())
-    for i, low in enumerate(BINS):
-        print(f"{low:3}+ letters: {reads[i]:7.0f} real and {had[i]:7.0f} simulated reads, wrong {1 - real[i, FAR]:6.1%} and {1 - made[i, FAR]:6.1%}")
+    for model, out in (m.split("=") for m in models):
+        with gzip.open(model, "rt") as f:
+            m = json.load(f)
+        if m["profile"].get("pairs"):
+            raise SystemExit(f"{model} has a table already")
+        with tempfile.TemporaryDirectory(dir=Path(out).parent) as t:
+            made, had = habit(observe(sequences(panel / "ref.fa"), [simulated(model, panel, Path(t))]), truth=True)
+        m["profile"]["pairs"] = [round(x, 7) for x in table(real, made)]
+        with open(out, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as f:
+            f.write(json.dumps(m).encode())
+        print(out, "wrong lengths, real and own:", ", ".join(f"{low}+ {1 - a[FAR]:.1%} {1 - b[FAR]:.1%}" for low, a, b in zip(BINS, real, made)), flush=True)
 
 
 def gap(panel, folders):
@@ -162,8 +162,8 @@ def gap(panel, folders):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["add"] and len(sys.argv) == 6:
-        add(*sys.argv[2:])
+    if sys.argv[1:2] == ["add"] and len(sys.argv) > 4:
+        add(*sys.argv[2:4], sys.argv[4:])
     elif sys.argv[1:2] == ["gap"] and len(sys.argv) > 3:
         gap(sys.argv[2], sys.argv[3:])
     else:

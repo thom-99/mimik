@@ -155,7 +155,7 @@ Approved by the owner of the project: train HAC and then SUP with the new labora
 - the laboratories above, each with as many letters, and human cells as the other half,
 - the table for repeats of two letters ([REPEATS.md](REPEATS.md)), if the corrected trainer passes there,
 - quality courses that keep both ends (`whole`), for SUP, where they passed,
-- *to be tested on HAC first:* the first and last run of letters of a read teach their qualities. So far they taught nothing, so the network never learned how a read begins. It is kept if the gap at the ends of reads falls by at least a third against the same training without it, and the distances do not rise by more than 0.05.
+- *to be tested on HAC first:* the first and last run of letters of a read teach their qualities. So far they taught nothing, so the network never learned how a read begins. It is kept if the gap at the ends of reads falls by at least a third against the same training without it, and the distances do not rise by more than 0.05. The gap is that of [STAIRCASE.md](STAIRCASE.md): the mean difference from real reads in six quality numbers at both ends. One copy for each laboratory left out decides, on that laboratory. *Added before any result:* the same copies are also judged with whole courses switched on, which helped HAC by 22% alone and harmed nothing. If both pass, the one with the smaller gap is taken.
 
 **Rule for HAC.** Three copies of each training. Every one of the five laboratories is left out once and judged by the models that never saw it. The new recipe replaces the present model if
 
