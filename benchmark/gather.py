@@ -931,8 +931,12 @@ def get(row, profile):
         if (folder / "map.bam").exists() and second(row, folder, reference(row, folder), paired, out, profile):
             (folder / "seen.json").write_text(json.dumps(out))
         return out
+    def named(path):
+        """The archive's copy lost the basecaller, which the file of the laboratory names."""
+        out = names(path)
+        return out | dict(names=out["names"] or KINDS[profile][0]) if "url" in row else out
     try:
-        out = names(fetch(row, folder, paired, glance=True)[0])
+        out = named(fetch(row, folder, paired, glance=True)[0])
         if refuse(profile, out):  # some reads are enough to rule it out, so the others are left where they are
             (folder / "seen.json").write_text(json.dumps(out | dict(facts=FACTS)))
             return out
@@ -942,7 +946,7 @@ def get(row, profile):
     except LookupError as error:
         out = dict(refused=str(error))
     else:
-        out = names(files[0]) | part
+        out = named(files[0]) | part
         aligned(folder, profile, files, row["run"])
         if sum(map(len, ref.values())) > LARGE:
             with pysam.AlignmentFile(str(folder / "map.bam")) as f:
@@ -987,6 +991,11 @@ def kind(profile, values):
     return next((name for name, all_ in known.items() if seen <= all_), None)
 
 
+# Least share of bases with a quality of 40 or more. All SUP laboratories have 38% or more. The same reads of three bacteria, by the simple
+# and by the HAC basecaller of version 5.0, have 1 to 2% and 14 to 22%, other HAC laboratories 27 to 37%.
+SIMPLE = {"ont-r10-sup": 0.2, "ont-r10-hac": 0.08}
+
+
 def refuse(profile, seen, sealed=False):
     """Every reason against a run. How many errors it holds is none. A run is faulty where the sample is not what the archive says, where
     somebody cut the reads, or where the DNA and not the machine made the errors. The last does not keep it from a test."""
@@ -998,9 +1007,8 @@ def refuse(profile, seen, sealed=False):
     if kind(profile, seen["values"]) is None:
         out.append(f"quality values {sorted(map(int, seen['values']))[:12]} are not those of this machine")
     good = sum(v for q, v in seen["values"].items() if int(q) >= 40)
-    if profile in PORES and not seen["names"] and good < 0.2:
-        # A name in the reads is proof, but a description may be wrong. Two of the first 28 laboratories had 0% and 5% of such bases and not
-        # one good read in 20,000. All others had 38% or more, however many errors they made, and even the simpler HAC models give 27%.
+    if profile in PORES and not seen["names"] and good < SIMPLE[profile]:
+        # A name in the reads is proof, but a description may be wrong. Two of the first 28 laboratories had 0% and 5% of such bases.
         out.append(f"only {good:.0%} of the bases have high quality, so a simpler basecaller wrote them than the laboratory says")
     if paired and seen["full"] < 0.3:
         out.append(f"only {seen['full']:.0%} of the reads have full length")

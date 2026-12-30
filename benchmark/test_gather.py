@@ -176,6 +176,21 @@ class Rules(unittest.TestCase):
             self.assertEqual([len(gather.refuse("novaseq-x", seen(**change), sealed)) for sealed in (False, True)], [1, 0])
         self.assertEqual(gather.refuse("novaseq-x", dict(refused="holds no pairs")), ["holds no pairs"])
 
+    def test_real_hac_reads_are_not_taken_for_a_simpler_basecaller(self):
+        for profile, share, refused in (("ont-r10-hac", .02, 1), ("ont-r10-hac", .14, 0), ("ont-r10-sup", .14, 1), ("ont-r10-sup", .38, 0)):
+            values = {str(q): share / 10 if q >= 40 else (1 - share) / 38 for q in range(2, 50)}
+            self.assertEqual(len(gather.refuse(profile, seen(names=None, values=values, errors=20_000))), refused, (profile, share))
+
+    def test_the_file_of_the_laboratory_tells_the_basecaller_that_the_archive_lost(self):
+        values = {str(q): .001 if q >= 40 else .99 / 38 for q in range(2, 50)}
+        for url, told in (({}, None), (dict(url="x.fastq.gz"), gather.KINDS["ont-r10-hac"][0])):
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(gather, "HOME", Path(folder)), mock.patch.object(gather, "fetch", side_effect=[["glance"], LookupError("stop")]), \
+                    mock.patch.object(gather, "names", return_value=seen(names=None, values=values)):
+                got = gather.get(dict(run="ERR1", **url), "ont-r10-hac")
+            self.assertEqual("refused" in got, bool(url))      # only the described one is ruled out by its first reads
+            if not url:
+                self.assertEqual((got["names"], len(gather.refuse("ont-r10-hac", got))), (told, 1))
+
     def test_a_described_basecaller_must_fit_the_reads(self):
         model, poor, fair = gather.KINDS["ont-r10-sup"][0], *({str(q): share / 10 if q >= 40 else (1 - share) / 38 for q in range(2, 50)} for share in (.05, .3))
         for names, values, refused in ((None, poor, 1), (None, fair, 0), (model, poor, 0), (model, fair, 0)):

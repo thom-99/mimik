@@ -99,3 +99,14 @@ The search above looked at one run of each study. This one reads the file names 
 4. HAC is drawn first, then SUP. Two fifths are sealed before a read is seen. PRJEB85558 stays open, as its files were looked at before.
 5. Of PRJEB85558 the four runs that were asked for are checked too (ERR14251427, ERR14251415, ERR14294026, ERR14251439). All of them are one laboratory, one flow cell and one basecaller.
 6. HAC only, as it has so few laboratories: PRJNA1498578 of Heinrich Heine University holds seven *Curvibacter* strains without a species name, so no genome can be found by name. A strain may take the genome of the closest named strain of its genus if at least 80% of its reads align to it, and these at 95% of the letters or more, the usual border between species. After that come the same checks as for all others. It is looked at outside the draw, so it can never be sealed.
+
+**A limit corrected, before any HAC run that is only described was judged.** A description counts as wrong if few bases have a quality of 40 or more. The limit of 20% came from SUP and would have refused real HAC reads. Aalborg gives the same reads by three basecallers of version 5.0, so it can be read off:
+
+| Sample | Simple basecaller | HAC |
+|---|---:|---:|
+| *Desulfobacca acetoxidans* | 1% | 14% |
+| *Sphaerobacter thermophilus* | 2% | 22% |
+| *Salmonella bongori* | 2% | |
+| *Thermanaerovibrio acidaminovorans* | | 14% |
+
+The limit for HAC is 8% now and stays at 20% for SUP, whose laboratories all have 38% or more. A basecaller that the original file names is proof, also where the archive's copy, which is read for the check, has lost it. No run of the draws before changes sides.
