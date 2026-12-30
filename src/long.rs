@@ -188,6 +188,10 @@ pub struct Long {
     /// Whether a course that is too long keeps its beginning and its end. Set by hand where a test showed that it helps.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub whole: bool,
+    /// How often a repeat of two letters is read too short or too long by whole units, [class of length][change], see `repeat::pairs`.
+    /// Without it the network alone decides, which goes from run to run and hardly ever changes whole units.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pairs: Vec<f32>,
     /// Quality level of the next stretch, [read group][level before, last for the first stretch][level]. It serves
     /// groups without courses, and models of format 20, which have none.
     pub drift: Vec<f32>,
@@ -249,6 +253,9 @@ impl Long {
         }
         if ![0, NEAR * TOGETHER].contains(&self.joint.len()) || !self.joint.iter().all(|x| (1e-6..1e6).contains(x)) {
             return Err("factors of errors are invalid");
+        }
+        if !self.pairs.is_empty() && (self.pairs.len() != repeat::PAIRS.len() * repeat::CHANGES || !drawable(&self.pairs, repeat::CHANGES)) {
+            return Err("changes of repeats are invalid");
         }
         if self.recent.len() != if shape.more { 2 * (RECENT - 1) } else { 0 } || self.recent.chunks(RECENT - 1).any(|x| !x.is_sorted()) {
             return Err("classes of recent qualities are invalid");
@@ -844,6 +851,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     // Pass two collects every difference to find variants, and the places that are covered well enough to judge.
     let mut local = vec![0u64; 94 * 64];
     let masked = masks_variants(reference);
+    let doubles: Vec<Vec<(usize, usize)>> = reference.iter().map(|c| repeat::pairs(&c.seq)).collect();
     let (mut variants, mut covered, mut depth) = (HashSet::new(), Marks::new(reference), [0i32; 4]);
     let sample = (1.4 * budget).min(aligned) as usize;
     let mut tiles = Tiles::<Pile>::new(reference, info(bam)?.sorted, memory::plan(reference, sample)?);
@@ -873,9 +881,10 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             if good { d[2 + strand] += change }
         }
         for s in &steps {
-            // Where known variants are masked, nobody has to look for them.
-            if masked { break }
             if let Some(a) = allele(s) {
+                // Where known variants are masked, nobody has to look for them, but for repeats, as masks tell little about those.
+                let near = || { let d = &doubles[r.contig]; d.get(d.partition_point(|x| x.1 + 2 < s.start)).is_some_and(|x| x.0 <= s.start + s.len + 2) };
+                if masked && !near() { continue }
                 let found = &mut tiles.at(r.contig, s.start).found;
                 let before = found.len();
                 let list = &mut found.entry((s.start % TILE) as u32).or_insert_with(|| (s.len, Vec::new())).1;
@@ -910,6 +919,8 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     let (mut folds, mut glued) = (Vec::new(), Vec::new());
     let mut courses = vec![Vec::new(); READS];
     let mut trials: Vec<(Vec<u8>, usize, usize)> = Vec::new();
+    // By how much reads show repeats of two letters longer.
+    let mut doubled: HashMap<(u32, u32), Vec<i32>> = HashMap::new();
     let mut middles = Middles::new(reference);
     let (mut placed, some, mut lot) = (Vec::new(), PLACED / total as f64, Rng::new(effort.seed, 2));
     let (mut identity, mut informative, mut reads, mut real) = (0.0, 0u64, 0u64, Counts::new(k));
@@ -930,6 +941,13 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             open && ![j - 1, j, j + 1].iter().any(|&i| variants.contains(&(r.contig, steps[i].start)))
         };
         let mut known: Vec<bool> = (0..steps.len()).map(known).collect();
+        // A repeat that changed by whole units belongs to a table of its own, or to the sample.
+        repeat::changes(&r.ops, r.start, &doubles[r.contig], |i, change| {
+            doubled.entry((r.contig as u32, i as u32)).or_default().push(change);
+            if change == 0 || change % 2 != 0 { return }
+            let (from, to) = doubles[r.contig][i];
+            for j in steps.partition_point(|s| s.start + s.len < from)..steps.partition_point(|s| s.start <= to) { known[j] = false }
+        });
         let group = part(&groups, usual(r));
         for (j, s) in steps.iter().enumerate() {
             if !known[j] { continue }
@@ -1094,7 +1112,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     let mut model = Long {
         glue: glued.len() as f32 / ragged_seen.max(1.0), glued: thin(glued, FOLDS),
         reads, mean_identity: identity / informative.max(1) as f64, shortest, longest, lengths: histogram, cap, size, foreign,
-        stretch, courses: courses.into_iter().map(|x| thin(x, COURSES)).collect(), whole: false,
+        stretch, courses: courses.into_iter().map(|x| thin(x, COURSES)).collect(), whole: false, pairs: Vec::new(),
         joint: vec![1.0; NEAR * TOGETHER], recent, stands, more: more.iter().map(|x| x.0 / x.1.max(1.0)).collect(),
         adapters: clips.map(|x| Adapter::find(&x)), slips: noticed(slips.learn(k, READS), effort.seed), worst: (worst * 1.0001).min(1.0),
         ragged: ragged.iter().map(|x| x / ragged_seen.max(1.0)).collect(), ragged_size, ragged_quality, drift, odds: vec![1.0; LONG * PARTS[3]], tilt: untilted(&alphabet, &used, ROLES), alphabet, net,
@@ -1127,6 +1145,10 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
         correct(&mut model.odds, &mut model.joint, &mut model.tilt, &real, &written);
         agreement.correct(&Agreement::of(written.readings), 0.5, &mut model.site);
     }
+    // Only now, as the counts above leave these changes out.
+    let mut doubled: Vec<_> = doubled.into_iter().collect();
+    doubled.sort_unstable_by_key(|x| x.0);
+    model.pairs = repeat::habit(doubled.into_iter().map(|((c, i), all)| { let (a, b) = doubles[c as usize][i as usize]; (b - a, all) }));
     report("Comparing with real reads", 1.0);
     Ok((model, made))
 }
@@ -1176,6 +1198,7 @@ struct Tables {
     site: Factors,
     loops: Option<Loops>,
     noise: Option<Alias>,
+    pairs: Option<Alias>,
     /// Chance to read a molecule by its GC percent. Empty without an effect.
     gc: Vec<f64>,
 }
@@ -1199,6 +1222,7 @@ impl Tables {
             loops: Loops::new(&m.slips, m.alphabet.len()),
             gc: m.gc.iter().map(|x| (x / m.gc.iter().fold(0f32, |a, &b| a.max(b))) as f64).collect(),
             noise: (!m.slips.garbled.is_empty()).then(|| Alias::new(&m.slips.noise, m.alphabet.len())),
+            pairs: (!m.pairs.is_empty()).then(|| Alias::new(&m.pairs, repeat::CHANGES)),
         }
     }
 }
@@ -1445,6 +1469,9 @@ struct Pen {
     /// Quality level of each stretch of the current part, the place in its template and what was written last.
     levels: Vec<usize>,
     repeats: Vec<u8>,
+    /// Repeats of two letters still to come, the next one last, and how many units of the current one have to be written once more.
+    pairs: Vec<(usize, usize)>,
+    again: usize,
     at: usize,
     last: Before,
     before: usize,
@@ -1468,7 +1495,7 @@ impl Pen {
     fn new(parts: Vec<Part>, rng: Rng) -> Self {
         let n = parts.iter().map(|p| p.template.len()).sum::<usize>();
         Pen { rng, parts, seq: Vec::with_capacity(n + n / 8), qual: Vec::with_capacity(n + n / 8), path: None, right: 0, aligned: 0, genomic: 0,
-            levels: Vec::new(), repeats: Vec::new(), at: 0, last: Before::none(0), before: 0, gone: false, near: [0; 2], run: 0, stuck: usize::MAX, jump: usize::MAX, garble: usize::MAX, garbled: 0.0 }
+            levels: Vec::new(), repeats: Vec::new(), pairs: Vec::new(), again: 0, at: 0, last: Before::none(0), before: 0, gone: false, near: [0; 2], run: 0, stuck: usize::MAX, jump: usize::MAX, garble: usize::MAX, garbled: 0.0 }
     }
 
     /// Prepares the next part.
@@ -1478,6 +1505,10 @@ impl Pen {
         let (group, mut level) = (part.group.unwrap_or_else(|| t.groups.sample(span, &mut self.rng)), LEVELS);
         self.levels.clear();
         repeat::mark(&part.template, false, &mut self.repeats);
+        if t.pairs.is_some() {
+            self.pairs = repeat::pairs(&part.template);
+            self.pairs.reverse();
+        }
         let need = stretches(part.length, m.stretch);
         if let Some(courses) = m.courses.get(group) { follow(courses, need, m.whole, &mut self.rng, &mut self.levels) }
         for _ in self.levels.len()..need {
@@ -1624,7 +1655,37 @@ impl Pen {
             if from >= self.jump { self.jump = self.at.saturating_add(slips::wait(m.slips.lost, &mut self.rng)) }
             else { self.garble = self.at.saturating_add(slips::wait(self.garbled, &mut self.rng)) }
         }
-        self.at < template.len()
+        if let Some(changes) = &t.pairs { self.stutter(changes) }
+        self.at < self.parts[self.parts.len() - 1].template.len()
+    }
+}
+
+impl Pen {
+    /// After the first unit of a repeat of two letters its next ones may be left out, or that unit is written again.
+    fn stutter(&mut self, changes: &Alias) {
+        while self.pairs.last().is_some_and(|x| x.1 < self.at + 2) { self.pairs.pop(); self.again = 0 }
+        let Some(&(start, end)) = self.pairs.last() else { return };
+        if self.at != start + 2 { return }
+        if self.again == 0 {
+            let change = changes.sample(repeat::class(end - start), &mut self.rng) as i32 - repeat::MOST as i32;
+            if change <= 0 {
+                self.pairs.pop();
+                let gone = (2 * change.unsigned_abs() as usize).min((end - self.at) / 2 * 2);
+                if gone == 0 { return }
+                if let Some(path) = &mut self.path { path.extend(std::iter::repeat_n(self.seq.len(), gone)) }
+                self.at += gone;
+                self.aligned += gone;
+                (self.gone, self.before, self.near[0]) = (true, past(-1, false, false), 1);
+                return;
+            }
+            self.again = change as usize + 1;
+        }
+        self.again -= 1;
+        if self.again == 0 { self.pairs.pop(); return }
+        // The letters written so far become the extra ones, which match nothing.
+        if let Some(path) = &mut self.path { path.truncate(path.len() - 2) }
+        self.at = start;
+        (self.genomic, self.right) = (self.genomic.saturating_sub(2), self.right.saturating_sub(2));
     }
 }
 
@@ -1812,6 +1873,40 @@ mod tests {
         };
         assert!(role(b"CGGAATC") == Role::Slip && role(b"CGAATTC") == Role::Slip);
         assert!(role(b"CGAGATC") == Role::Sub && role(b"CGTAATC") == Role::Sub && role(b"CGAACTC") == Role::Sub);
+    }
+
+    #[test]
+    fn repeats_change_by_whole_units_and_the_path_follows() {
+        let written = |template: &[u8], change: i32| {
+            let mut one = vec![0f32; repeat::PAIRS.len() * repeat::CHANGES];
+            one.chunks_mut(repeat::CHANGES).for_each(|x| x[(change + repeat::MOST as i32) as usize] = 1.0);
+            let part = Part { template: template.to_vec(), from: 0, length: template.len(), group: None, ends: [false; 2] };
+            let mut pen = Pen { path: Some(Vec::new()), ..Pen::new(vec![part], Rng::new(1, 0)) };
+            pen.pairs = repeat::pairs(template);
+            pen.pairs.reverse();
+            let table = Alias::new(&one, repeat::CHANGES);
+            while pen.at < template.len() {
+                let n = template[pen.at..].iter().take_while(|&&b| b == template[pen.at]).count();
+                let from = pen.seq.len();
+                pen.path.as_mut().unwrap().extend(from..from + n);
+                pen.seq.extend_from_slice(&template[pen.at..pen.at + n]);
+                pen.at += n;
+                pen.stutter(&table);
+            }
+            let path = pen.path.unwrap();
+            assert!(path.len() == template.len() && path.is_sorted() && pen.at == template.len());
+            (String::from_utf8(pen.seq).unwrap(), path)
+        };
+        let template = b"GGCACACACACATTGTGTGTGTGGA";
+        assert_eq!(written(template, 0).0.as_bytes(), template);
+        assert_eq!(written(template, 1).0, "GGCACACACACACATTGTGTGTGTGTGGA");
+        assert_eq!(written(template, 3).0, "GGCACACACACACACACATTGTGTGTGTGTGTGTGGA");
+        assert_eq!(written(template, -2).0, "GGCACACATTGTGTGGA");
+        // The first unit always stays.
+        assert_eq!(written(template, -8).0, "GGCATTGGA");
+        // The base after an added unit stands two later.
+        let (seq, path) = written(template, 1);
+        assert!((0..template.len()).all(|i| seq.as_bytes()[path[i]] == template[i]));
     }
 
     #[test]
