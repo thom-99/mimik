@@ -51,7 +51,7 @@
     "basecaller": "dna_r10.4.1_e8.2_400bps_sup@v5.0.0",
     "reads_from": "half human, Oxford Nanopore Open Data giab_2025.01, five flow cells: PAW87816, PAY87794, PAY87954, PAY77227, PBA16846, half 13 runs of other laboratories, ten bacteria, a yeast and the chloroplasts of potato and grapevine: ERR15964283, ERR15479338, ERR17671489, ERR16151665, ERR15492930, SRR38673927, ERR15521500, ERR18036286, ERR16082501, SRR38898151, SRR42320485, SRR35115814, SRR34404416",
     "licence": "Human reads CC BY-NC 4.0, Oxford Nanopore Technologies. Not for commercial use. Others public in the Sequence Read Archive and the European Nucleotide Archive",
-    "limits": "The model writes the average of its runs, --vary-run a run of its own. Laboratories differ a lot, so train on your own reads where you have them. Made after the second final test and not tested on sealed runs. First of three seeds, of which one was worse than the model before."
+    "limits": "The model writes the average of its runs, --vary-run a run of its own. Laboratories differ a lot, so train on your own reads where you have them. Not tested on sealed runs. Best of three copies on eight development laboratories, so it looks a little better there than it is."
   },
   "revio-hifi": {
     "instrument": "Revio",

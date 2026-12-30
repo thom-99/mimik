@@ -26,22 +26,21 @@ State: 30 December 2026. Results named here are from development and not from a 
 
 **Being done now**
 
-- **Repeats of two letters, such as CACACACA.** Mimik gets their length wrong far too seldom. In human reads of nanopore SUP, a repeat of 28 to 39 letters has a wrong length in about a third of real reads and in 5% of simulated ones. PacBio shows the same fault. There are two causes: training hides nearly all long repeats, because people differ from each other there, and Mimik adds random letters where a machine adds another "CA". Two repairs are being compared.
-- **Models for any organism.** Most models learned from bacteria or from human cells only. On PacBio Sequel II, learning from animals, plants, fungi, protists and archaea as well made reads of organisms the model never saw a little more real: a classifier recognised them 87.2% of the time instead of 88.6% (50% would be guessing). The same test is running for Illumina NovaSeq 6000.
+- **Varied genomes for the Illumina models of bacteria only** (NovaSeq X, NextSeq 2000 and MiSeq). Learning from animals, plants, fungi, protists and archaea as well helped PacBio Sequel II a little: a classifier recognised reads of organisms the model never saw 87.2% of the time instead of 88.6% (50% would be guessing). It made no difference on NovaSeq 6000, which had learned from people. A model is replaced only if it passes a rule written before the test.
 
-**Done, and still to be built into the models**
+**Done**
 
-- **Nanopore data.** A wider search of the public archives found new laboratories: usable open ones went from 3 to 6 for HAC and from 18 to 24 for SUP.
-- **Starts of nanopore reads.** Real reads begin poorly, and those of Mimik begin too well. For SUP a change removes 44% of that gap. For HAC and PacBio it helped too little and is not used.
-- **PacBio and nanopore SUP models** that follow the quality along a read better are trained but not released.
+- **Repeats of two letters, such as CACACACA.** Mimik got their length wrong far too seldom. A table of how often a repeat gains or loses whole units closes most of the gap in all four long-read models. Models that you train yourself do not have this table yet.
+- **PacBio models** follow the quality along a read better, and `sequel2-hifi` has learned from varied genomes.
+- **Nanopore SUP** has the table too, and its reads begin more like real ones. Six more laboratories were tried three times and gave no better model, so it still learns from 13. The [report](benchmark/NANOPORE.md) also tells why results of SUP vary so much from one training to the next.
+- **Nanopore HAC** did not get better with more data and is no longer offered.
+
+These four long-read models are newer than the sealed final test, so its results are those of the models before them.
 
 **Next**
 
-1. Finish the repeats, and name the models that need new training for it.
-2. Train nanopore SUP again with the new laboratories. A new model is kept only if it beats the present one. HAC was trained again as well, did not improve and was dropped.
-3. If varied genomes help on NovaSeq 6000 too, do the same for the other machines.
-4. Release the better long-read models.
-5. Later: errors that recur at the same place on NovaSeq X, PacBio molecules that are poor throughout, a test with variant callers, and a full speed test.
+1. Finish the Illumina test and install the models that improve.
+2. Later: errors that recur at the same place on NovaSeq X, PacBio molecules that are poor throughout, a test with variant callers, and a full speed test.
 
 **Known weak points:** long repeats, human reads of models that learned from microbes, and errors that recur at one place on NovaSeq X, which happen too seldom in Mimik's reads.
 
