@@ -1,10 +1,10 @@
 # Licence of the models
 
-The [MIT licence](../../LICENSE) of this project covers its code. **It does not cover the two Oxford Nanopore models in this folder.** Models are treated here as bound to the terms of the reads they learned from.
+The [MIT licence](../../LICENSE) of this project covers its code. **It does not cover the Oxford Nanopore model in this folder.** Models are treated here as bound to the terms of the reads they learned from.
 
 | Model | Terms | Credit |
 |---|---|---|
-| `ont-r10-sup`, `ont-r10-hac` | **[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): not for commercial use** | Oxford Nanopore Technologies, [Open Data](https://registry.opendata.aws/ont-open-data/), set giab_2025.01 |
+| `ont-r10-sup` | **[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): not for commercial use** | Oxford Nanopore Technologies, [Open Data](https://registry.opendata.aws/ont-open-data/), set giab_2025.01 |
 | `revio-hifi`, `novaseq-6000`, `sequel2-hifi-20kb` | Terms of the public sources apply | Genome in a Bottle Consortium, NIST. For `novaseq-6000` also Google, brain-genomics-public |
 | All others | Terms of the public sources apply | The laboratories that released the runs |
 

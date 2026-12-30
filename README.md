@@ -38,18 +38,18 @@ State: 30 December 2026. Results named here are from development and not from a 
 **Next**
 
 1. Finish the repeats, and name the models that need new training for it.
-2. Train nanopore HAC again, then SUP, with the new laboratories. A new model is kept only if it beats the present one. HAC is the weakest platform and may be dropped if this does not help.
+2. Train nanopore SUP again with the new laboratories. A new model is kept only if it beats the present one. HAC was trained again as well, did not improve and was dropped.
 3. If varied genomes help on NovaSeq 6000 too, do the same for the other machines.
 4. Release the better long-read models.
 5. Later: errors that recur at the same place on NovaSeq X, PacBio molecules that are poor throughout, a test with variant callers, and a full speed test.
 
-**Known weak points:** nanopore HAC, long repeats, human reads of models that learned from microbes, and errors that recur at one place on NovaSeq X, which happen too seldom in Mimik's reads.
+**Known weak points:** long repeats, human reads of models that learned from microbes, and errors that recur at one place on NovaSeq X, which happen too seldom in Mimik's reads.
 
 ## How real are the reads?
 
 Mimik was tested twice on sealed runs that nobody had looked at. A classifier learned to tell two real runs apart, and then had to do the same with a simulated run. The question is whether Mimik's reads lie further from a real run than another real run does.
 
-**Eight of the eleven models passed: their reads are as close to a real run as another real run is.** The numbers are distances to a real run, smaller is better. [FINAL-2.md](benchmark/FINAL-2.md) has every number, good and bad.
+**Eight of the ten models passed: their reads are as close to a real run as another real run is.** The numbers are distances to a real run, smaller is better. [FINAL-2.md](benchmark/FINAL-2.md) has every number, good and bad.
 
 | Model | Between two real runs | Mimik | Verdict |
 |---|---:|---:|---|
@@ -62,9 +62,10 @@ Mimik was tested twice on sealed runs that nobody had looked at. A classifier le
 | `revio-hifi` | 1.56 | 1.35 | as close |
 | `sequel2-hifi` | 1.97 | 2.01 | as close |
 | `ont-r10-sup`, the model before the present one | 1.48 | 2.06 | none, only three runs could be used. The weakest of these |
-| `ont-r10-hac`, `sequel2-hifi-20kb` | | | none, too few runs. In the first test closer to real reads than other simulators, but not yet like a real run, or not known |
+| `sequel2-hifi-20kb` | | | none, too few runs |
 
 - **`ont-r10-sup` was replaced after the test.** The present model learned from 13 laboratories instead of 4. On eight others it is 0.1 to 0.2 closer to real reads, and on human reads as close as before. It was not tested on sealed runs. [NANOPORE.md](benchmark/NANOPORE.md) has the numbers.
+- **Nanopore HAC is no longer offered.** A classifier recognised its reads 96% of the time on other laboratories (50% would be guessing), and training twice with more laboratories did not help: real HAC runs of two laboratories differ more than those of most platforms, and only five laboratories with usable public runs were found. [NANOPORE.md](benchmark/NANOPORE.md) has the numbers. You can still train on your own HAC reads.
 - **HiSeq 2500 is no longer offered.** Its model passed as well (2.61, two real runs 3.74), but few laboratories still use the machine. The reports keep its results. You can still train on your own HiSeq reads.
 - **Runs of a platform differ a lot**, most of all on MiSeq. A model of many laboratories writes their average, which lies closer to most runs than they do to each other. It is not a copy of any one of them. For that, train on the run.
 - **All sealed runs were microbes.** On human reads some new models are further away than the former ones: Sequel II (about 2.1 instead of 0.75) and nanopore SUP (1.85 instead of 1.54). For human Sequel II libraries of 15 to 20 kb use `sequel2-hifi-20kb`.
@@ -135,4 +136,4 @@ Models trained from 27 December 2026 on also write what happens rarely, as often
 
 The code is under the [MIT licence](LICENSE).
 
-**The models `ont-r10-sup` and `ont-r10-hac` are not. They are CC BY-NC 4.0: no commercial use, and credit to Oxford Nanopore Technologies**, whose open data they learned from. The other models keep the terms of their public sources. [data/models/LICENSE.md](data/models/LICENSE.md) lists all of them. Sequencing data that the benchmark downloads keep their own terms too.
+**The model `ont-r10-sup` is not. It is CC BY-NC 4.0: no commercial use, and credit to Oxford Nanopore Technologies**, whose open data it learned from. The other models keep the terms of their public sources. [data/models/LICENSE.md](data/models/LICENSE.md) lists all of them. Sequencing data that the benchmark downloads keep their own terms too.

@@ -56,7 +56,7 @@ GENOME = 3_000_000    # of every genome in a panel
 # last update, and a model writes one kind. NovaSeq 6000 is not here, as its model passed the first final test and stayed.
 TESTS = {"miseq": ("miseq", "whole scale"), "nextseq-2000": ("nextseq-2000", "older"), "nextseq-2000-q40": ("nextseq-2000", "newer"),
          "novaseq-x": ("novaseq-x", "older"), "novaseq-x-q9": ("novaseq-x", "newer"), "revio-hifi": ("revio-hifi", "older"), "sequel2-hifi": ("sequel2-hifi", "whole scale"),
-         "ont-r10-sup": ("ont-r10-sup", "whole scale"), "ont-r10-hac": ("ont-r10-hac", "whole scale")}
+         "ont-r10-sup": ("ont-r10-sup", "whole scale")}
 RESULTS, FORMER = HERE / "final2.json", Path("data/models-before-20261229")
 WANTED, FEWEST = 8, 4 # runs in a final test, and those that a verdict needs
 SAME_RUN = 0.2        # d' between halves of one run, at which something is wrong with the comparison itself
