@@ -143,3 +143,25 @@ Notes on single runs:
 - Oklahoma State University (*Theileria orientalis* from cattle blood): none of 1,500 reads touches the genome of the parasite. The reads are of the host.
 - When the draw was made, 115 further set-ups had been read, and all but five of those whose file name tells a mode. The reading goes on. What it finds later is left for another draw.
 
+
+# New training of HAC and SUP, 30 December 2026
+
+Approved by the owner of the project: train HAC and then SUP with the new laboratories and all improvements so far. **Everything down to "Results" was written before any training.**
+
+**One laboratory less for HAC.** The *Curvibacter* run of Düsseldorf (SRR39753937) has 1,754 confident errors in a million letters, where three others have 104 to 113. 56% of them lie in 5% of the genome (11 and 14% in the two runs whose genome is known nearly everywhere), and at no place do a fifth of the reads agree. So some reads come from a related bacterium. It neither teaches nor counts. Five clean laboratories remain: Pseudomonas (ERR17541599), INIAV (SRR36553030), Pittsburgh (SRR32484837), Aalborg (ERR14251433, with two more of its runs, ERR14251427 and ERR14251415, to teach) and Revivicor (SRR38631073).
+
+**What is new in the training**
+
+- the laboratories above, each with as many letters, and human cells as the other half,
+- the table for repeats of two letters ([REPEATS.md](REPEATS.md)), if the corrected trainer passes there,
+- quality courses that keep both ends (`whole`), for SUP, where they passed,
+- *to be tested on HAC first:* the first and last run of letters of a read teach their qualities. So far they taught nothing, so the network never learned how a read begins. It is kept if the gap at the ends of reads falls by at least a third against the same training without it, and the distances do not rise by more than 0.05.
+
+**Rule for HAC.** Three copies of each training. Every one of the five laboratories is left out once and judged by the models that never saw it. The new recipe replaces the present model if
+
+1. over the five laboratories it is closer than the present recipe (human cells only, with the same repeat table) on average, and the 90% interval that leaves out one laboratory in turn lies below zero, and
+2. the model of all five laboratories is not further from the human validation run by more than 0.3, the margin of the final tests.
+
+If only the first holds, the user decides. If the first fails, HAC has not improved, and the user is asked whether to drop it.
+
+**Rule for SUP.** The 6 new laboratories of use join the 13 that teach already. The eight validation runs that no model learned from judge. The new model replaces the present one if its three copies are closer on average there, with the 90% interval below zero, and not further from human reads by more than 0.1. If it is a tie, the model of more laboratories is kept, as decided on 27 December, but only if it is no further away on human reads.
