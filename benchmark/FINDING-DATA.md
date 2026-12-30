@@ -140,7 +140,7 @@ This table was read on 30 December 2026 from the descriptions of all runs. Oxfor
 |---|---|---|
 | List of runs | `https://www.ebi.ac.uk/ena/portal/api/search`, `result=read_run`, query `instrument_platform="OXFORD_NANOPORE" AND library_strategy="WGS" AND library_source="GENOMIC" AND first_public>=2024-06-01` | One request |
 | Original files | `https://` + `submitted_ftp`, with a range request | One connection at a time |
-| Descriptions | `https://eutils.ncbi.nlm.nih.gov/entrez/eutils`: `esearch` in `sra`, then `efetch` with `retmode=xml`, 200 at a time. All 114,000 experiments take 10 to 40 minutes | At most 3 requests a second |
+| Descriptions | `https://eutils.ncbi.nlm.nih.gov/entrez/eutils`: `esearch` in `sra`, then `efetch` with `retmode=xml`, 200 at a time. All 114,000 experiments took 10 minutes | At most 3 requests a second |
 | Genome of a sample | `https://api.ncbi.nlm.nih.gov/datasets/v2/genome/biosample/SAMPLE/dataset_report` | About 4 a second |
 | Genomes of a species | `.../genome/taxon/SPECIES/dataset_report?filters.assembly_level=complete_genome` | Same |
 | Part of a run | `fastq-dump -N FIRST -X LAST RUN`, from the middle | A few at a time |
