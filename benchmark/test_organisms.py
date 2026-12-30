@@ -18,7 +18,7 @@ class Organisms(unittest.TestCase):
             self.assertFalse(learn & {"R0", "R1", "R9"})
         for profile, group, want in (("sequel2-hifi", "fungi", "varied-fungi-"), ("sequel2-hifi", "bacteria", "varied-none-"), ("novaseq-6000", "bacteria", "varied-bacteria-")):
             found = organisms.models(profile, group)
-            self.assertTrue(any(x.startswith(want) for x in found) and sum(x.startswith("varied") for x in found) == organisms.TESTS[profile][4])
+            self.assertTrue(any(x.startswith(want) for x in found) and sum(x.startswith("varied") for x in found) == organisms.TESTS[profile][-1])
             self.assertFalse(any(x.startswith("bacteria-") for x in found))
         self.assertEqual(sum(x.startswith("bacteria-") for x in organisms.models("novaseq-6000", "fungi")), 2)
 
