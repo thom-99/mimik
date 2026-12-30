@@ -164,7 +164,7 @@ Approved by the owner of the project: train HAC and then SUP with the new labora
 
 If only the first holds, the user decides. If the first fails, HAC has not improved, and the user is asked whether to drop it.
 
-**Rule for SUP.** The 6 new laboratories of use join the 13 that teach already. The eight validation runs that no model learned from judge. The new model replaces the present one if its three copies are closer on average there, with the 90% interval below zero, and not further from human reads by more than 0.1. If it is a tie, the model of more laboratories is kept, as decided on 27 December, but only if it is no further away on human reads.
+**Rule for SUP.** The 6 new laboratories of use join the 13 that teach already. The eight validation runs that no model learned from judge. The new model replaces the present one if its three copies are closer on average there, with the 90% interval below zero, and not further from human reads by more than 0.1. If it is a tie, the model of more laboratories is kept, as decided on 27 December, but only if it is no further away on human reads. *Added before any SUP result:* the present recipe is judged with the table for repeats and whole courses, which it has earned already, so that only the new training makes a difference.
 
 ## Results
 
