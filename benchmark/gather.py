@@ -353,7 +353,7 @@ def written(text):
     """Mode and version of the basecaller as a laboratory describes it, None if that stays open. Dorado 0.7 to 0.9 takes version 5.0 of
     the models for this chemistry unless told otherwise, and Dorado 1 takes 5.2. Inside the machine 7.2 stands for 4.2, 7.3 to 7.8 for 4.3,
     7.9 for 5.0 and anything from 7.11 on for 5.2."""
-    if OLD.search(text) and not re.search(r"114", text):
+    if OLD.search(text) and not re.search(r"(?:RBK|LSK|NBD|ULK)[- ]?114", text, re.I):
         return None
     if m := NAMED.search(text):
         return m[1].lower(), m[2]

@@ -56,7 +56,7 @@ class Draw(unittest.TestCase):
                             "basecalled using Dorado v0.7.3 with the 'sup' (super-accurate) model version 5.0.0.": ("sup", "5.0"), "Basecalled with dorado 0.7.3 SUP": ("sup", "5.0"), "Dorado v.0.9.0 (super accurate mode)": ("sup", "5.0"),
                             "Dorado v0.9.1 in high-accuracy mode": ("hac", "5.0"), "Dorado v7.6.7 with model dna_r10.4.1_e8.2_400bps_sup@v4.3.0": ("sup", "4.3"), "Dorado 1.1.0, super accuracy": ("sup", "5.2"),
                             "dna_r10.4.1_e8.2_400bps_hac@v5.2.0": ("hac", "5.2"),
-                            "SQK-RBK004 using dna_r10.4.1_e8.2_400bps_sup@v5.0.0 config file": None, "SQK-RBK114.24, dna_r10.4.1_e8.2_400bps_sup@v5.0.0": ("sup", "5.0"),
+                            "SQK-RBK004 using dna_r10.4.1_e8.2_400bps_sup@v5.0.0 config file | MB11409": None, "SQK-RBK114.24, dna_r10.4.1_e8.2_400bps_sup@v5.0.0": ("sup", "5.0"),
                             "PAW78174_barcode10.dorado0.8.2.bm5.0.0.hac.sim.fastq.gz": ("hac", "5.0"), "PAS01578.dorado0.7.3.bmdna_r10.4.1_e8.2_400bps_5.0.0_sup.sim.fastq.gz": ("sup", "5.0"),
                             "x.dorado1.0.0.bm5.2.0_hac.sim.bam": ("hac", "5.2"), "x.dorado0.8.2.bm5.0.0.fast.sim.fastq.gz": None,
                             # builds inside the machine, but not other parts of its software with the same number
