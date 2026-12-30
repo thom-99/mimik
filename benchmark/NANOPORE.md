@@ -178,3 +178,20 @@ If only the first holds, the user decides. If the first fails, HAC has not impro
 | **Both** | **1.59** | **-51%** | -0.05 (-0.24 to +0.15) |
 
 The lesson fails alone and passes with whole courses (asked: a third less), so HAC and SUP are trained with both. Most of the gain comes from the whole courses. Averaged by laboratory instead of over the pooled numbers, both together bring -37% and whole courses alone -34%.
+
+**HAC has not improved: the first condition fails, and the second as well.** Three copies each. Distance to the real run on the same genome, every laboratory judged by models that never saw it.
+
+| Left out | Present recipe | New |
+|---|---:|---:|
+| Pseudomonas, ERR17541599 | 1.86 | 1.73 |
+| INIAV, SRR36553030 | 2.89 | 3.00 |
+| Pittsburgh, SRR32484837 | 2.16 | 2.01 |
+| Aalborg, ERR14251433 | 2.20 | 1.70 |
+| Revivicor, SRR38631073 | 3.48 | 3.59 |
+| **Mean** | **2.52** | **2.41** |
+| Human reads, all five laboratories teach | **1.33** | **1.76** |
+
+1. -0.11, and the interval of -0.35 to +0.13 includes zero. Most of the gain is one laboratory, Aalborg. Two of five are further away.
+2. Human reads are 0.43 further away, where 0.3 was allowed.
+
+A classifier is right in 95.6% of cases instead of 96.2% on other laboratories, and in 89% instead of 83% on human reads. Lengths of two-letter repeats are close to real (gaps 0.20, 0.12, 0.14). Real HAC runs of two laboratories lie 2.72 apart, further than any model from its run on average, so one model can hardly be close to all of them. This is the second training with more laboratories that did not help, after three and now five. By the rule the user is asked whether HAC is dropped.
