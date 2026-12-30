@@ -195,3 +195,14 @@ The lesson fails alone and passes with whole courses (asked: a third less), so H
 2. Human reads are 0.43 further away, where 0.3 was allowed.
 
 A classifier is right in 95.6% of cases instead of 96.3% on other laboratories, and in 89% instead of 83% on human reads. Lengths of two-letter repeats are close to real (gaps 0.20, 0.12, 0.14). Real HAC runs of two laboratories lie 2.72 apart, further than any model from its run on average, so one model can hardly be close to all of them. This is the second training with more laboratories that did not help, after three and now five. By the rule the user is asked whether HAC is dropped.
+
+**SUP: the new training fails clearly.** Three copies each, eight laboratories that no model learned from.
+
+| | Present recipe | New: 19 laboratories and lessons on read ends |
+|---|---:|---:|
+| Distance to the run on the same genome | 1.97 | 2.23 |
+| Human reads | 1.86 | 1.99 |
+
+The change is +0.26 (+0.13 to +0.39), further away in seven of eight laboratories, and +0.13 on human reads, where 0.1 was allowed. The present recipe stays.
+
+**A second attempt, written after this result and before its own.** The new training changed two things at once, the laboratories and the lesson on read ends. To tell them apart, the same 19 laboratories are trained once more without that lesson, three copies, everything else alike. The same rule holds against the present recipe. As it is a second look at the same eight laboratories, a gain only counts if the 95% interval lies below zero instead of the 90% interval. There is no third attempt.
