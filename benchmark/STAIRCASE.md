@@ -124,3 +124,24 @@ Means of three seeds. *Former* is the former recipe with the present program, *f
 - HAC reads are also too good: a mean quality of 34.8 for 31.6 in real reads, and the first ten bases lie 2.0 below the middle for 11.3 in real ones. Neither step changes that.
 
 **Decision of the owner, 29 December, 21:20:** `ont-r10-hac` stays among the ready-made models for now, in its finished version. It may be removed later.
+
+# Step 3: a course keeps its beginning and its end
+
+30 December 2026. **A cause of the good beginnings and ends, found by reading the code, and one that needs no training.** A model keeps the quality levels along real reads, their *courses*, and writes a read along one of them. If the course is longer than the read, the program took a piece of it at random. The poor beginning and the poor end of the real read were then mostly lost. Level of a stretch minus that of the middle, in steps of 32, over all read groups:
+
+| Model | | First stretch | Second | Third | Last but one | Last |
+|---|---|---:|---:|---:|---:|---:|
+| `ont-r10-sup`, copy slide-1 | in real reads | -3.2 | -3.0 | -2.7 | -2.2 | -2.4 |
+| | as cut so far | -1.5 | -1.3 | -1.1 | -0.6 | -0.7 |
+| `ont-r10-hac`, finished model | in real reads | -0.9 | -0.2 | -0.3 | -1.7 | -4.2 |
+| | as cut so far | -0.3 | 0.2 | 0.0 | -0.3 | -0.5 |
+
+So step 2 was wrong to say that nothing tells the network that the end is near. The level would, if it were there. Now a course that is too long keeps both ends and loses a part between them, where the levels on both sides are most alike.
+
+**Rule, written before any read was written with it.** No model is trained. The three copies that exist of a platform write again with the same seeds, once cut as before and once this way: `ont-r10-sup` slide-1 to 3, `ont-r10-hac` old-1 to 3 and `sequel2-hifi` ends-1 to 3. The change is taken for a platform if
+
+1. the gap to real reads in the six numbers of step 2, as mean of their absolute values over all copies, falls by at least a third,
+2. the distance to the run on the same genome does not rise by more than 0.05, and
+3. the distance on human reads does not rise by more than 0.1.
+
+If it passes for one platform and not for another, only the former gets it. The first run of a read teaches the network nothing either (`known` leaves out both ends). Whether that matters is seen in what is left of the gap.

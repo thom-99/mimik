@@ -320,8 +320,8 @@ fn stretches(len: usize, size: usize) -> usize {
     ((len + size / 2) / size).max(1)
 }
 
-/// Levels of `need` stretches from the courses of real reads: a random part of one that is long enough, or several
-/// end to end. Courses far longer than needed are avoided, as long reads may differ from short ones.
+/// Levels of `need` stretches from the courses of real reads: one of about that length or several end to end. Real reads begin and end
+/// poorly, so a course that is too long keeps both ends and loses a part between them, where the levels on both sides are most alike.
 fn follow(courses: &[Vec<u8>], need: usize, rng: &mut Rng, out: &mut Vec<usize>) {
     while out.len() < need && !courses.is_empty() {
         let left = need - out.len();
@@ -332,8 +332,11 @@ fn follow(courses: &[Vec<u8>], need: usize, rng: &mut Rng, out: &mut Vec<usize>)
             let other = &courses[rng.below(courses.len())];
             if miss(other.len()) < miss(best.len()) { best = other }
         }
-        let from = rng.below(best.len().saturating_sub(left) + 1);
-        out.extend(best[from..].iter().take(left).map(|&x| x as usize));
+        let (long, turn) = (best.len().saturating_sub(left), rng.below(left + 1));
+        // The first of the best places counts, from a random one on. Where nothing is left out, any will do.
+        let step = |at: usize| if at == 0 || at == left { u8::MAX } else { best[at - 1].abs_diff(best[at + long]) };
+        let at = if long == 0 { best.len() } else { (0..=left).map(|i| (turn + i) % (left + 1)).min_by_key(|&at| step(at)).unwrap() };
+        out.extend(best[..at].iter().chain(&best[(at + long).min(best.len())..]).map(|&x| x as usize));
     }
 }
 
@@ -2030,16 +2033,19 @@ mod tests {
         let mut rng = Rng::new(8, 0);
         let rising: Vec<u8> = (0..12).collect();
         let levels = |courses: &[Vec<u8>], need: usize, rng: &mut Rng| { let mut out = Vec::new(); follow(courses, need, rng, &mut out); out };
-        // A part of a longer course keeps its order, and every part is used.
-        let mut starts = HashSet::new();
-        for _ in 0..200 {
-            let x = levels(std::slice::from_ref(&rising), 10, &mut rng);
-            assert!(x.len() == 10 && x.windows(2).all(|w| w[1] == w[0] + 1));
-            starts.insert(x[0]);
+        // A longer course keeps its beginning and its end, and what is left out lies between places that are alike.
+        let hill: Vec<u8> = vec![0, 5, 9, 9, 9, 9, 9, 9, 6, 1];
+        for need in 5..=10 {
+            let x = levels(std::slice::from_ref(&hill), need, &mut rng);
+            assert!(x.len() == need && x[..3] == [0, 5, 9] && x[need - 2..] == [6, 1], "{x:?}");
         }
-        assert_eq!(starts, HashSet::from([0, 1, 2]));
+        // Where all places are equally good, each of them is used. A single stretch is the first or the last one.
+        let left_out: HashSet<usize> = (0..300).map(|_| levels(std::slice::from_ref(&rising), 10, &mut rng).windows(2).position(|w| w[1] == w[0] + 3).unwrap()).collect();
+        assert_eq!(left_out, (0..9).collect());
+        assert_eq!((0..50).map(|_| levels(std::slice::from_ref(&rising), 1, &mut rng)[0]).collect::<HashSet<_>>(), HashSet::from([0, 11]));
         // Short courses are put end to end, and one that fits is preferred.
-        assert_eq!(levels(&[vec![1, 2]], 5, &mut rng), [1, 2, 1, 2, 1].map(|x: usize| x));
+        let joined = levels(&[vec![1, 2]], 5, &mut rng);
+        assert!(joined[..4] == [1, 2, 1, 2] && joined.len() == 5);
         let fits = (0..200).filter(|_| levels(&[vec![7; 2], rising[..6].to_vec()], 6, &mut rng) == [0, 1, 2, 3, 4, 5]).count();
         assert!(fits > 195);
         // Without courses the table of moves decides.
