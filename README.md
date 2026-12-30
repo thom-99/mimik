@@ -57,7 +57,7 @@ None of this is built or proven. Each idea is kept only if it passes a rule that
 - **More nanopore data, not only more laboratories.** With real reads in place of a model, 19 laboratories represent others no better than 13. Whether a larger total amount of data helps has not been tested.
 - **Runs that were refused but might be rescued.** Of 577 runs that were checked, 275 were refused, none of them for its number of errors. For up to 76 the reason can be debated: the machine failed in a few cycles (38), which could be left out while the rest of the run is kept; there were too few reads or the genome was too large (23); or most reads ran into the adapter (15).
 - **Runs that now only judge.** Up to eight good runs of each model are held back to judge it. They could teach as well once a recipe is settled.
-- **Matching one laboratory.** Real nanopore laboratories differ from each other about as much as Mimik's reads differ from them, so no general model can match them all. `mimik train --start` already learns from a user's own reads. How many reads this takes, and how much it gains, should be measured.
+- **Matching one laboratory.** Real nanopore laboratories differ from each other about as much as Mimik's reads differ from them, so no general model can match them all. `mimik train --start` already learns from a user's own reads and helps most when these are few (see below). *To test:* the same for the present nanopore SUP recipe, with three copies, as luck in the training weighs most there.
 
 ## How real are the reads?
 
