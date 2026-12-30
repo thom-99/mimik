@@ -131,9 +131,9 @@ def unpacked(data):
 
 
 def scan():
-    """One run of every nanopore study whose files are as the laboratory sent them. Copies made by the archive lost the names of reads,
-    which tell the basecaller. Asks slowly, and goes on where it stopped."""
-    listed, kept = HOME / "ont.tsv", HOME / "ont.jsonl"
+    """One run of every set-up in every nanopore study whose files are as the laboratory sent them. Copies made by the archive lost the
+    names of reads, which tell the basecaller. Asks slowly, and goes on where it stopped."""
+    listed, kept, more = HOME / "ont.tsv", HOME / "ont.jsonl", HOME / "ont-more.jsonl"
     if not listed.exists():
         query = f"instrument_platform=\"OXFORD_NANOPORE\" AND library_strategy=\"WGS\" AND library_source=\"GENOMIC\" AND first_public>={SINCE}"
         listed.write_bytes(ask(catalogue.ARCHIVE, urllib.parse.urlencode(dict(result="read_run", format="tsv", limit=0, fields=FIELDS + ",submitted_ftp", query=query)).encode()))
@@ -144,8 +144,7 @@ def scan():
             studies[row["study_accession"]].append({**row, "url": files[0]})
     known = {json.loads(line)["study_accession"] for line in kept.open()} if kept.exists() else set()
 
-    def first(study):
-        row = random.Random(study).choice(sorted(studies[study], key=lambda r: r["run_accession"]))
+    def look(row):
         for wait in (1, 20, 120):
             time.sleep(wait)
             try:
@@ -156,17 +155,53 @@ def scan():
             except OSError:
                 pass
         return None
-    with ThreadPoolExecutor(2) as pool, kept.open("a") as f:
-        for row in pool.map(first, sorted(set(studies) - known, key=lambda s: (min(int(r["base_count"]) for r in studies[s]) > 6e9, s))):
-            if row:
+
+    def keep(rows, path):
+        with ThreadPoolExecutor(2) as pool, path.open("a") as f:
+            for row in filter(None, pool.map(look, rows)):
                 f.write(json.dumps(row) + "\n")
                 f.flush()
+    keep([random.Random(s).choice(sorted(studies[s], key=lambda r: r["run_accession"])) for s in sorted(set(studies) - known, key=lambda s: (min(int(r["base_count"]) for r in studies[s]) > 6e9, s))], kept)
+    looked = {r["study_accession"]: r["run_accession"] for r in map(json.loads, kept.open()) if r.get("error") != 403}
+    done = {json.loads(line)["run_accession"] for line in more.open()} if more.exists() else set()
+    keep([r for r in further([r for rows in studies.values() for r in rows], looked, shut()) if r["run_accession"] not in done], more)
+
+
+def headers():
+    """What the first bytes of files told, of one run of every study and of its further set-ups."""
+    return [json.loads(line) for name in ("ont.jsonl", "ont-more.jsonl") if (HOME / name).exists() for line in (HOME / name).read_text().splitlines()]
+
+
+def shut():
+    """Studies of nanopore runs that are sealed. No other file of theirs is looked at either."""
+    return {r["study"] for p in PORES for r in book().get(p, {}).get("runs", []) if r["part"] == "sealed" and "why" not in r}
+
+
+def setup(name):
+    """What a file name tells of how the reads were made: words of the basecaller, and the rest without the numbers of samples."""
+    name = re.sub(r"\.(fastq|fq|bam|gz)", "", name.rsplit("/", 1)[-1])
+    words = re.findall(r"(?<![a-z])(?:hac|sup|fast|duplex|simplex|sim|dup|dorado|guppy|r9|r10)(?![a-z])", name, re.I)
+    return tuple(sorted(w.lower() for w in words)), re.sub(r"[A-Za-z]*\d\w*|\d+", "#", name)
+
+
+def further(rows, looked, shut=()):
+    """One run of every other set-up of a study, those that name a mode first. A study with a sealed run is left alone."""
+    sets, out = defaultdict(lambda: defaultdict(list)), []
+    for r in rows:
+        if r["study_accession"] in looked and r["study_accession"] not in shut:
+            sets[r["study_accession"]][r["instrument_model"], setup(r["url"])].append(r)
+    for study, kinds in sorted(sets.items()):
+        rng, first = random.Random(study), looked[study]
+        fresh = sorted(k for k, v in kinds.items() if first not in {r["run_accession"] for r in v})
+        rng.shuffle(fresh)
+        out += [rng.choice(kinds[k]) for k in [k for k in fresh if k[1][0]] + [k for k in fresh if not k[1][0]][:6]]
+    return sorted(out, key=lambda r: not setup(r["url"])[0])
 
 
 def archive(profile, group=None):
     """Every bacterial run of a platform, or every one of a kind of organism. The answer is kept, as the archive grows every day."""
     if profile in PORES:
-        return [r for r in map(json.loads, (HOME / "ont.jsonl").open()) if r["models"] == [KINDS[profile][0]]]
+        return [r for r in headers() if r["models"] == [KINDS[profile][0]]]
     kept = HOME / f"{profile}{f'-{group}' if group else ''}.tsv"
     if not kept.exists():
         names, _, paired = KINDS[profile]
@@ -300,54 +335,86 @@ def draw_more(profile, entry):
 
 
 TEXTS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
-WORDS = ["dorado", '"super accuracy"', '"super accurate"', '"high accuracy basecalling"', *(f'"{m}@v5.{v}.0"' for m in ("sup", "hac") for v in (0, 2)), '"dna_r10.4.1_e8.2_400bps_sup"']
 MODE = {"sup": re.compile(r"\bsup\b|super[- ]?(?:high[- ])?accura|_sup[_.@\]\d]", re.I), "hac": re.compile(r"\bhac\b|high[- ]accura|_hac[_.@\d]", re.I)}
 NAMED = re.compile(r"r10\.?4\.?1?[\w.]*?_(sup|hac)[@_ -]*v?(\d\.\d)", re.I)
 NUMBER = re.compile(r"\b(?:sup|super[- ]?accura\w+|hac)\b[^|.;]{0,40}?v?\.?\s?(5\.[02]|4\.[123])(?:\.0)?\b|(?:sup|hac)[@_-]?v?(5\.[02]|4\.[123])", re.I)
+FILED = re.compile(r"bm(?:dna_r10\.4\.1_e8\.2_400bps_)?v?(\d\.\d)\.\d[._](sup|hac)(?![a-z])", re.I)   # as in x.dorado0.8.2.bm5.0.0.hac.sim.fastq.gz
+# The basecaller inside the machine counts its versions from 7 and MinKNOW by year and month. What they write is known from laboratories that
+# name both, see FINDING-DATA.md. Other parts of that software have such numbers as well, so the name has to stand right before.
+INSIDE = re.compile(r"dorado(?:[ _-]?(?:basecall(?:er|ing)?|server|version|model|for[ _-]promethion))*[ _:(,-]*v?\.?\s?7\.(\d+)\.\d+", re.I)
+MONTH = re.compile(r"mini?know[^|\d]{0,60}v?\.?\s?25\.05\b", re.I)
 TOOL = re.compile(r"dorado[^|;\d]{0,40}?v?\.?\s?(\d+)\.(\d+)", re.I)
 OTHER = re.compile(r"r9\.?4|LSK1(?:09|10)|MIN106|PRO002|guppy|R10\.3", re.I)          # chemistry or program from before
+OLD = re.compile(r"\b(?:RBK|LSK|NBD|RPB|RAD)[- ]?(?:00\d|1[01]\d)\b(?!\.)", re.I)   # kits before version 14, which no R10.4.1 model at 400 bases a second can read
 MADE = re.compile(r"duplex|herro|error[- ]?correct|polished reads|metagenom|adaptive sampling|cas9|amplicon", re.I)  # not the plain reads of one organism
 
 
 def written(text):
     """Mode and version of the basecaller as a laboratory describes it, None if that stays open. Dorado 0.7 to 0.9 takes version 5.0 of
-    the models for this chemistry unless told otherwise, and Dorado 1 takes 5.2. Its builds inside the machine count from 7 and tell nothing."""
+    the models for this chemistry unless told otherwise, and Dorado 1 takes 5.2. Inside the machine 7.2 stands for 4.2, 7.3 to 7.8 for 4.3,
+    7.9 for 5.0 and anything from 7.11 on for 5.2."""
+    if OLD.search(text) and not re.search(r"114", text):
+        return None
     if m := NAMED.search(text):
         return m[1].lower(), m[2]
+    if m := FILED.search(text):
+        return m[2].lower(), m[1]
     mode = next((m for m, words in MODE.items() if words.search(text)), None)
     if not mode or OTHER.search(text):
         return None
     if m := NUMBER.search(text):
         return mode, m[1] or m[2]
+    if m := INSIDE.search(text):
+        n = int(m[1])
+        return (mode, "5.2") if n >= 11 else (mode, {2: "4.2", 9: "5.0", **dict.fromkeys(range(3, 9), "4.3")}[n]) if n in range(2, 10) else None
+    if MONTH.search(text):
+        return mode, "5.0"
     if m := TOOL.search(text):
         return (mode, "5.0") if m[1] == "0" and m[2] in "789" else (mode, "5.2") if m[1] == "1" else None
     return None
 
 
 def describe():
-    """What laboratories wrote about every nanopore experiment that names its basecaller. Most files of the archive have lost that name."""
-    kept, wait = HOME / "told.jsonl", 0.4   # the archive allows three questions a second
-    if not kept.exists():
-        found = json.loads(ask(f"{TEXTS}/esearch.fcgi", urllib.parse.urlencode(dict(db="sra", retmax=50000, retmode="json", term=f'"oxford nanopore"[Platform] AND "wgs"[Strategy] AND ({" OR ".join(WORDS)})')).encode()))["esearchresult"]["idlist"]
-        lines = []
-        for i in range(0, len(found), 150):
+    """What laboratories wrote about every nanopore run of a whole genome, and how they named its files. All runs and not one of each study,
+    as a study may hold several basecallers. Goes on where it stopped."""
+    folder, wait = HOME / "names", 0.4   # the archive allows three questions a second
+    if not (folder / "all").exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        if not (folder / "ids").exists():
+            found, year = set(), int(SINCE[:4])
+            while year <= time.gmtime().tm_year:          # it returns 100,000 at most
+                for half in (("01/01", "06/30"), ("07/01", "12/31")):
+                    days = " : ".join(f'"{max(f"{year}/{d}", SINCE.replace("-", "/"))}"[Publication Date]' for d in half)
+                    term = f'"oxford nanopore"[Platform] AND "wgs"[Strategy] AND "genomic"[Source] AND ({days})'
+                    found |= set(json.loads(ask(f"{TEXTS}/esearch.fcgi", urllib.parse.urlencode(dict(db="sra", retmax=100000, retmode="json", term=term)).encode()))["esearchresult"]["idlist"])
+                    time.sleep(wait)
+                year += 1
+            (folder / "ids").write_text(" ".join(sorted(found, key=int)))
+        found = (folder / "ids").read_text().split()
+        for i in range(0, len(found), 200):
+            if (kept := folder / f"{i}.jsonl").exists():
+                continue
             time.sleep(wait)
-            for p in ElementTree.fromstring(ask(f"{TEXTS}/efetch.fcgi", urllib.parse.urlencode(dict(db="sra", retmode="xml", id=",".join(found[i:i + 150]))).encode())).iter("EXPERIMENT_PACKAGE"):
-                lines += told(p)
-        kept.write_text("".join(json.dumps(x) + "\n" for x in lines))
-    return [json.loads(line) for line in kept.open()]
+            packages = ElementTree.fromstring(ask(f"{TEXTS}/efetch.fcgi", urllib.parse.urlencode(dict(db="sra", retmode="xml", id=",".join(found[i:i + 200]))).encode())).iter("EXPERIMENT_PACKAGE")
+            lines = "".join(json.dumps(r) + "\n" for p in packages for r in told(p))
+            kept.with_suffix(".part").write_text(lines)
+            kept.with_suffix(".part").replace(kept)
+        (folder / "all").touch()
+    return [json.loads(line) for kept in sorted(folder.glob("*.jsonl")) for line in kept.read_text().splitlines()]
 
 
 def told(package):
     """The runs of one experiment and all that is written about it."""
     e, s = package.find("EXPERIMENT"), package.find("STUDY")
+    if e is None or s is None:
+        return
     parts = [e.findtext("TITLE"), *(e.findtext(f".//{t}") for t in ("DESIGN_DESCRIPTION", "LIBRARY_CONSTRUCTION_PROTOCOL", "LIBRARY_NAME")), *(f"{a.findtext('TAG')}: {a.findtext('VALUE')}" for a in e.iter("EXPERIMENT_ATTRIBUTE")),
-             *(f"{x.tag}: {x.text}" for x in e.iter() if x.tag in ("PROGRAM", "VERSION", "NOTES"))]
+             *(f"{x.tag}: {x.text}" for x in e.iter() if x.tag in ("PROGRAM", "VERSION", "NOTES")), package.findtext("SAMPLE/TITLE")]
     project = next((x.text for x in s.iter("EXTERNAL_ID") if x.get("namespace") == "BioProject"), s.get("accession"))
     for r in package.iter("RUN"):
         yield dict(run=r.get("accession"), reads=r.get("total_spots"), bases=r.get("total_bases"), date=(r.get("published") or "")[:10], study=s.get("alias") if (s.get("alias") or "").startswith("PRJ") else project,
                    sample=next((x.text for x in package.iter("EXTERNAL_ID") if x.get("namespace") == "BioSample"), None), species=package.findtext("SAMPLE/SAMPLE_NAME/SCIENTIFIC_NAME"), lab=package.findtext("Organization/Name"),
-                   selection=e.findtext(".//LIBRARY_SELECTION"), text=" | ".join(p for p in parts if p), files=[f.get("filename") for f in r.iter("SRAFile") if f.get("supertype") == "Original"])
+                   selection=e.findtext(".//LIBRARY_SELECTION"), text=" | ".join(p for p in (*parts, *(f"{a.findtext('TAG')}: {a.findtext('VALUE')}" for a in r.iter("RUN_ATTRIBUTE"))) if p), files=[f.get("filename") for f in r.iter("SRAFile") if f.get("supertype") == "Original"])
 
 
 def plastids(species):
@@ -362,7 +429,7 @@ def listed():
     """One run of every nanopore study and basecaller model that is known, whether of use here or not, for whoever looks for runs next.
     `proof` says how the model is known: named in the file itself, told by the laboratory, or inferred from its version of Dorado."""
     out, drawn = {}, {r["study"]: r for p in PORES for r in book().get(p, {}).get("runs", [])}
-    for r in map(json.loads, (HOME / "ont.jsonl").open()):
+    for r in headers():
         if len(r["models"]) == 1:
             out[r["study_accession"], r["models"][0]] = dict(run=r["run_accession"], species=r["scientific_name"], lab=r["center_name"], date=r["first_public"], reads=int(r["read_count"] or 0), bases=int(r["base_count"] or 0), proof="named", url=r["url"])
     for r in sorted(describe(), key=lambda r: rank(r["run"])):
@@ -382,27 +449,38 @@ def listed():
     return [dict(study=s, model=m, **x) for (s, m), x in sorted(out.items(), key=lambda k: (k[0][1], k[0][0]))]
 
 
+SAME = {"the university of adelaide": "adelaide university", "university of melbourne": "microbiological diagnostic unit public health laboratory", "national institute of research and innovation": "riga stradins university",
+        "university of california santa cruz": "ucsc", "ucsc genomics institute": "ucsc"}   # one laboratory or institute under two names, or two that describe their work word by word alike
+SEEN = {"PRJEB85558"}   # looked at before the draw, so it cannot be sealed
+
+
 def draw_told(profile, entry):
     """Runs whose laboratory names the basecaller of this model in words or in its files, one of each laboratory in random order, of any
     organism with a genome of up to `LARGE` letters, or of a plant with known chloroplasts. The genome is that of the sample, or of a
     relative that the reads correct. Two fifths are sealed before any is opened."""
     out, why, studies = [], Counter(), defaultdict(list)
     want = profile.rsplit("-", 1)[1], re.search(r"@v(\d\.\d)", KINDS[profile][0])[1]
-    drawn, first = {r["study"] for p in PORES for r in book().get(p, {}).get("runs", [])}, {r["run"] for r in entry["runs"]}
-    lab = lambda name, day: catalogue.lab(dict(center_name=(name or "").split(";")[0])) or day      # the day of release stands for a laboratory without a name
+    drawn = {r["study"] for p in PORES for r in book().get(p, {}).get("runs", [])}
+    def lab(name, day):
+        name = catalogue.lab(dict(center_name=(name or "").split(";")[0])) or day      # the day of release stands for a laboratory without a name
+        return SAME.get(name, name)
     filed = [dict(run=r["run_accession"], reads=r["read_count"], bases=r["base_count"], date=r["first_public"], study=r["study_accession"], sample=r["sample_accession"], species=r["scientific_name"], lab=r["center_name"],
                   selection=r["library_selection"], text="", files=[r["url"].rsplit("/", 1)[-1]], url=r["url"]) for r in archive(profile)]
-    taken = {lab(r["lab"], r["date"]) for r in filed if r["run"] in first}
+    past = [r for p in PORES for r in book().get(p, {}).get("runs", [])] + entry["runs"]       # of both models, so that none learns from a laboratory that tests the other
+    taken = {lab(r["lab"], r["date"]) for r in past if r.get("lab")} | {lab(r["center_name"], r["first_public"]) for r in headers() if r["run_accession"] in {r["run"] for r in past}}
     for r in filed + describe():
         words = f"{r['text']} | {' '.join(f or '' for f in r['files'])}"
         if ("url" in r or written(words) == want) and r["date"] >= SINCE and r["study"] not in used() | drawn and r["species"] and not MADE.search(f"{words} {r['species']}"):
             studies[r["study"]].append(r)
     for study in sorted(studies, key=rank):
-        for r in sorted(studies[study], key=lambda r: rank(r["run"]))[:3]:
+        fit = []
+        for r in {r["run"]: r for r in studies[study]}.values():
             reason = unfit(dict(library_source="GENOMIC", library_selection=r["selection"], read_count=r["reads"], base_count=r["bases"]), profile)
             if reason or lab(r["lab"], r["date"]) in taken:
                 why[reason or "laboratory already drawn"] += 1
-                continue
+            else:
+                fit.append(r)
+        for r in sorted(fit, key=lambda r: rank(r["run"]))[:3]:
             own, near, leaf = genome(r["sample"], LARGE), [], []
             size = own[3] if own else 0
             if not own:
@@ -417,8 +495,9 @@ def draw_told(profile, entry):
             out.append(dict(**({"url": r["url"]} if "url" in r else {}), run=r["run"], study=study, species=r["species"], date=r["date"], reads=int(r["reads"]), length=round(int(r["bases"]) / int(r["reads"])), size=size, lab=r["lab"],
                             **(dict(genome=own[2], pieces=own[1], by=own[4]) if own else dict(genomes=near or leaf)), **(dict(plastid=True) if leaf else {})))
             break
-    seal(out)
-    return dict(entry, told=time.strftime("%Y-%m-%d"), told_studies=len(studies), told_refused=dict(why.most_common()), runs=entry["runs"] + out)
+    seal(out, SEEN)
+    before = [{k: entry[k] for k in ("told", "told_studies", "told_refused")}] if "told" in entry else []
+    return dict(entry, told_before=entry.get("told_before", []) + before, told=time.strftime("%Y-%m-%d"), told_studies=len(studies), told_refused=dict(why.most_common()), runs=entry["runs"] + out)
 
 
 def draw_wide(profile, entry, groups=GROUPS):
@@ -1006,7 +1085,7 @@ def main():
             print(r["run"], r["species"], r["part"], len(r["genomes"]) if "genomes" in r else r["genome"], r["size"])
     if sys.argv[1] == "told":
         entry = book()[sys.argv[2]]
-        if "told" in entry:
+        if "told" in entry and sys.argv[3:] != ["again"]:
             raise SystemExit("Already drawn")
         entry = draw_told(sys.argv[2], entry)
         save(sys.argv[2], entry)

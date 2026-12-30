@@ -56,8 +56,15 @@ class Draw(unittest.TestCase):
                             "basecalled using Dorado v0.7.3 with the 'sup' (super-accurate) model version 5.0.0.": ("sup", "5.0"), "Basecalled with dorado 0.7.3 SUP": ("sup", "5.0"), "Dorado v.0.9.0 (super accurate mode)": ("sup", "5.0"),
                             "Dorado v0.9.1 in high-accuracy mode": ("hac", "5.0"), "Dorado v7.6.7 with model dna_r10.4.1_e8.2_400bps_sup@v4.3.0": ("sup", "4.3"), "Dorado 1.1.0, super accuracy": ("sup", "5.2"),
                             "dna_r10.4.1_e8.2_400bps_hac@v5.2.0": ("hac", "5.2"),
-                            # an old chemistry or program, a build inside the machine, no mode, or no version leaves it open
-                            "Guppy v5.016 super accuracy mode": None, "FLO-MIN106, Dorado 0.7.2 SUP": None, "Dorado v7.9.8 super accuracy": None, "Dorado 0.8.1": None, "super accurate basecalling": None, "Dorado 0.5.3 sup": None, "support by 5.0 grants": None}.items():
+                            "SQK-RBK004 using dna_r10.4.1_e8.2_400bps_sup@v5.0.0 config file": None, "SQK-RBK114.24, dna_r10.4.1_e8.2_400bps_sup@v5.0.0": ("sup", "5.0"),
+                            "PAW78174_barcode10.dorado0.8.2.bm5.0.0.hac.sim.fastq.gz": ("hac", "5.0"), "PAS01578.dorado0.7.3.bmdna_r10.4.1_e8.2_400bps_5.0.0_sup.sim.fastq.gz": ("sup", "5.0"),
+                            "x.dorado1.0.0.bm5.2.0_hac.sim.bam": ("hac", "5.2"), "x.dorado0.8.2.bm5.0.0.fast.sim.fastq.gz": None,
+                            # builds inside the machine, but not other parts of its software with the same number
+                            "Dorado v7.9.8 super accuracy": ("sup", "5.0"), "Dorado v7.9.8 with High-accuracy (HAC) model": ("hac", "5.0"), "Dorado 7.11.2 HAC via MinKNOW": ("hac", "5.2"), "Dorado v7.2.13 in super-high-accuracy mode": ("sup", "4.2"),
+                            "basecalled with the Dorado basecall server v7.8.3 (super-accurate 400 bps model)": ("sup", "4.3"), "MinKNOW software (Oxford Nanopore Technologies; v25.05.14) with the high-accuracy model": ("hac", "5.0"),
+                            "HAC, MinKNOW: 24.02.16, Bream: 7.9.8, Dorado: 7.3.11": ("hac", "4.3"), "SUP, Bream 7.9.8": None, "x_dorado_v7.4.13_sup_pass.fastq.gz": ("sup", "4.3"), "Dorado v7.1.4, HAC mode": None,
+                            # an old chemistry or program, no mode, or no version leaves it open
+                            "Guppy v5.016 super accuracy mode": None, "FLO-MIN106, Dorado 0.7.2 SUP": None, "Dorado 0.8.1": None, "super accurate basecalling": None, "Dorado 0.5.3 sup": None, "support by 5.0 grants": None}.items():
             self.assertEqual(gather.written(text), meant, text)
 
     def test_a_draw_by_descriptions_takes_one_run_of_each_laboratory(self):
@@ -68,7 +75,7 @@ class Draw(unittest.TestCase):
         filed = [dict(run_accession=r, read_count="50000", base_count="250000000", first_public="2025-01-05", study_accession=s, sample_accession="none", scientific_name=n, center_name=c, library_selection="RANDOM", url=f"x/{u}.bam")
                  for r, s, n, c, u in (("ERR1", "S9", "Escherichia coli", "Laboratory 5;Lab", "y"), ("ERR2", "S8", "Vitis vinifera", "Laboratory 20", "y"), ("ERR3", "S7", "Vitis vinifera", "Laboratory 21", "duplex_y"))]
         own = lambda sample, most: None if sample in ("SAMN3", "none") else (False, 2, f"GCA_{sample}", 20_000_000, "ONT")
-        with mock.patch.object(gather, "describe", return_value=rows), mock.patch.object(gather, "archive", return_value=filed), mock.patch.object(gather, "used", return_value={"S1"}), mock.patch.object(gather, "book", return_value={}), \
+        with mock.patch.object(gather, "describe", return_value=rows), mock.patch.object(gather, "archive", return_value=filed), mock.patch.object(gather, "headers", return_value=filed), mock.patch.object(gather, "used", return_value={"S1"}), mock.patch.object(gather, "book", return_value={}), \
                 mock.patch.object(gather, "genome", side_effect=own), mock.patch.object(gather, "related", side_effect=lambda s, most: ([], 0) if s == "Vitis vinifera" else (["GCA_9.1"], 21_000_000)), \
                 mock.patch.object(gather, "plastids", return_value=["NC_1.1"]), mock.patch.object(gather.time, "sleep"):
             got = gather.draw_told("ont-r10-sup", dict(seed="x", runs=[dict(run="ERR1", study="S9", date="2025-01-05", part="open")]))
@@ -110,6 +117,24 @@ class Draw(unittest.TestCase):
             self.assertEqual(got.count("N") > 10_000, unknown)
             if not unknown:
                 self.assertEqual(got[1000:-1000], leaf[1000:-1000])     # the ends are hardly covered
+
+    def test_a_study_is_looked_at_once_for_each_way_its_reads_were_made(self):
+        def run(k, study, name): return dict(run_accession=f"E{k}", study_accession=study, instrument_model="PromethION", url=f"x/{name}.gz")
+        rows = [run(k, "A", f"PAW{k}_barcode{k:02}.dorado0.8.2.bm5.0.0.{m}.sim.fastq") for k, m in enumerate(("fast", "hac", "sup") * 3)] + [run(k, "B", f"isolate{k}.fastq") for k in range(20, 25)] + [run(30, "C", "s1_hac.bam"), run(31, "C", "s1_sup.bam")]
+        got = gather.further(rows, {"A": "E0", "B": "E20", "C": "E30"}, shut={"C"})
+        self.assertEqual({gather.setup(r["url"])[0] for r in got}, {("dorado", "hac", "sim"), ("dorado", "sim", "sup")})     # neither fast again, nor B, nor the sealed C
+        self.assertEqual(len(got), 2)
+
+    def test_names_of_one_laboratory_count_once(self):
+        def run(k, lab): return dict(run=f"SRR{k}", reads="50000", bases="250000000", date="2025-01-01", study=f"PRJ{k}", sample=f"SAMN{k}", species="Yarrowia lipolytica", lab=lab, selection="RANDOM", text="Dorado 0.8.1 HAC", files=[None])
+        rows = [run(1, "Riga Stradins University"), run(2, "National Institute of Research and Innovation"), run(3, "The University of Adelaide"), dict(run(4, "Aalborg University"), study="PRJEB85558")]
+        past = {"ont-r10-sup": dict(runs=[dict(run="SRR9", study="PRJ9", lab="Adelaide University", date="2026-11-04", part="sealed")])}
+        with mock.patch.object(gather, "describe", return_value=rows), mock.patch.object(gather, "archive", return_value=[]), mock.patch.object(gather, "headers", return_value=[]), mock.patch.object(gather, "used", return_value=set()), \
+                mock.patch.object(gather, "book", return_value=past), mock.patch.object(gather, "genome", return_value=(False, 1, "GCA_1", 20_000_000, "ONT")), mock.patch.object(gather.time, "sleep"):
+            got = gather.draw_told("ont-r10-hac", dict(seed="x", runs=[], told="2026-12-29", told_studies=3, told_refused={}))
+        self.assertEqual(len(got["runs"]), 2)
+        self.assertEqual([r["part"] for r in got["runs"] if r["study"] == "PRJEB85558"], ["open"])       # known before the draw
+        self.assertEqual(got["told_before"], [dict(told="2026-12-29", told_studies=3, told_refused={})])
 
     def test_the_list_of_known_basecallers_says_how_each_is_known(self):
         said = lambda k, text, **more: dict(run=f"SRR{k}", study=f"PRJ{k}", species="E", lab="L", date="2025-01-01", reads="10", bases="100", text=text, files=[None]) | more

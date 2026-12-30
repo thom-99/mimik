@@ -86,3 +86,15 @@ Closer in two of three and clearly further away on human reads. Three laboratori
 - 11 sealed SUP runs, enough for a verdict in a third final test. Opening them needs about 1.3 GB.
 - The way the model draws good and poor reads and lets errors gather, and training that depends less on chance.
 - SUP 5.2 is told by 52 studies of 29 laboratories, enough for a model of its own.
+
+# A wider search, 30 December 2026
+
+The search above looked at one run of each study. This one reads the file names and descriptions of all 115,491 runs, and the first bytes of one file for every set-up of a study. No model is trained in this round.
+
+**Rules, written before the draw:**
+
+1. A run fits if its laboratory names the basecaller (mode and version 5.0) in the file, in words or in a file name, or tells the mode and a version of Dorado that stands for 5.0. Duplex, corrected, enriched and mixed samples stay out, as before.
+2. Limits as before: at least 5,000 reads, 100 million letters and 1,000 letters a read on average, a genome of the sample or of its species of up to 45 million letters, or the chloroplast of a plant.
+3. One run of each laboratory, in random order. A laboratory that was drawn before for SUP or HAC is left out, also under another name.
+4. HAC is drawn first, then SUP. Two fifths are sealed before a read is seen. PRJEB85558 stays open, as its files were looked at before.
+5. Of PRJEB85558 the four runs that were asked for are checked too (ERR14251427, ERR14251415, ERR14294026, ERR14251439). All of them are one laboratory, one flow cell and one basecaller.

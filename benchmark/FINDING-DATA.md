@@ -66,8 +66,10 @@ Other platforms fail for other reasons:
 Best proof first. Write down which one you had.
 
 1. **Named in the file.** The first 64 KB are enough (HTTP range request). In FASTQ headers look for `basecall_model_version_id=` or `RG:Z:<run>_<model>`, in BAM files for the `@RG` line or the `RG` tag of the reads. Proof.
-2. **Told in the description** with a version: `sup@v5.0.0`, "SUP v5.0", or a file name such as `x_dorado0.8.1_sup5.0.0.bam`. A claim. Check it (section 5).
+2. **Told in the description** with a version: `sup@v5.0.0`, "SUP v5.0", or a file name such as `x_dorado0.8.1_sup5.0.0.bam` or `PAW78174_barcode10.dorado0.8.2.bm5.0.0.hac.sim.fastq.gz`. A claim. Check it (section 5).
 3. **Inferred from the version of Dorado**, if the mode is told. Weakest.
+
+**Look at the file names of every run, not at one run of each study.** A study may hold the same reads by several basecallers. PRJEB85558 of Aalborg University has fast, HAC and SUP of versions 5.0 and 5.2 side by side. One run was looked at, it was another set-up, and the best HAC data in the archive stayed unseen.
 
 | Dorado | Newest DNA model for R10.4.1 | Released |
 |---|---|---|
@@ -79,11 +81,22 @@ Source: [change log](https://github.com/nanoporetech/dorado/blob/master/CHANGELO
 
 Traps:
 
-- **Versions counted from 7, such as "Dorado 7.9.8", are the basecall server inside the machine (MinKNOW).** They have nothing to do with the table above. Without a model name the version stays open.
+- **Versions counted from 7, such as "Dorado 7.9.8", are the basecall server inside the machine (MinKNOW).** They have nothing to do with the table above. The next table tells what they stand for.
+- "Bream 7.9.8" is another part of the same software and tells nothing. Only the number right after "Dorado" counts.
+- A kit of an older chemistry (`SQK-RBK004`, `SQK-LSK110`) with a model of R10.4.1 is a contradiction. Such runs stay out.
 - Dorado chooses the model by the data. **Data sampled at 4 kHz get model 4.1 at most**, even with Dorado 0.9. As far as known, machines changed to 5 kHz in 2023. The date of release does not tell this, the date of sequencing may.
 - "Guppy", R9.4.1, LSK109, LSK110 and MIN106 mean an older chemistry or program.
 - "Super accurate" alone names no version.
 - A laboratory may run the simple `fast` model on the machine and deposit that, but describe the later SUP run.
+
+| Dorado inside the machine | Model | Known from |
+|---|---|---|
+| 7.2 | 4.2 | records that name both |
+| 7.3 to 7.8 | 4.3 | records that name both |
+| 7.9 (MinKNOW 25.05) | 5.0 | records of six studies that name both, 4 SUP and 2 HAC |
+| 7.11 and later | 5.2 | records that name both |
+
+This table was read on 30 December 2026 from the descriptions of all runs. Oxford Nanopore publishes none that was found. It counts as `inferred`.
 
 `gather.written()` holds these rules as code, with tests in `test_gather.py`.
 
@@ -116,6 +129,9 @@ Traps:
 | Allowing one run per day of release | Refused laboratories that had nothing in common but the day. The laboratory is what counts |
 | Chloroplast reads with the usual filter for unclear places | Lost the 26,000 letters that a chloroplast holds twice. Fixed in `gather.corrected` |
 | The middle of a sorted BAM file | Covers one spot only. Check whether the file is sorted |
+| One run as a stand-in for its study | Misses studies with several basecallers, among them the best HAC data. `gather.py scan` now reads one file of every set-up, and `describe()` the names of all runs |
+| Taking a laboratory by its name alone | One may go by several: "The University of Adelaide" and "Adelaide University". Two others describe their work word by word alike. `gather.SAME` lists them |
+| Files that a laboratory sent to NCBI | Only their names can be read. The files need an account |
 | More laboratories as the cure for nanopore | 13 instead of 4 brought 0.1 to 0.2. The model itself is the larger limit now, see [NANOPORE.md](NANOPORE.md) |
 
 ## 8. Where and how to search
@@ -124,14 +140,15 @@ Traps:
 |---|---|---|
 | List of runs | `https://www.ebi.ac.uk/ena/portal/api/search`, `result=read_run`, query `instrument_platform="OXFORD_NANOPORE" AND library_strategy="WGS" AND library_source="GENOMIC" AND first_public>=2024-06-01` | One request |
 | Original files | `https://` + `submitted_ftp`, with a range request | One connection at a time |
-| Descriptions | `https://eutils.ncbi.nlm.nih.gov/entrez/eutils`: `esearch` in `sra`, then `efetch` with `retmode=xml`, 150 at a time | At most 3 requests a second |
+| Descriptions | `https://eutils.ncbi.nlm.nih.gov/entrez/eutils`: `esearch` in `sra`, then `efetch` with `retmode=xml`, 200 at a time. All 114,000 experiments take 10 to 40 minutes | At most 3 requests a second |
 | Genome of a sample | `https://api.ncbi.nlm.nih.gov/datasets/v2/genome/biosample/SAMPLE/dataset_report` | About 4 a second |
 | Genomes of a species | `.../genome/taxon/SPECIES/dataset_report?filters.assembly_level=complete_genome` | Same |
 | Part of a run | `fastq-dump -N FIRST -X LAST RUN`, from the middle | A few at a time |
 
 ```bash
-python benchmark/gather.py scan            # basecaller from original files        -> data/gather/ont.jsonl
-python benchmark/gather.py told PROFILE    # draw by descriptions, seals two fifths -> data/gather/told.jsonl, gathered.json
+python benchmark/gather.py scan            # basecaller from original files        -> data/gather/ont.jsonl, ont-more.jsonl
+python benchmark/gather.py told PROFILE    # draw by descriptions, seals two fifths -> data/gather/names/, gathered.json
+python benchmark/gather.py told PROFILE again   # one more draw, laboratories drawn before are left out
 python benchmark/gather.py open PROFILE N  # fetch and check the open ones in order
 python benchmark/gather.py list            # writes nanopore-runs.json
 ```
