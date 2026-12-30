@@ -206,3 +206,15 @@ A classifier is right in 95.6% of cases instead of 96.3% on other laboratories, 
 The change is +0.26 (+0.13 to +0.39), further away in seven of eight laboratories, and +0.13 on human reads, where 0.1 was allowed. The present recipe stays.
 
 **A second attempt, written after this result and before its own.** The new training changed two things at once, the laboratories and the lesson on read ends. To tell them apart, the same 19 laboratories are trained once more without that lesson, three copies, everything else alike. The same rule holds against the present recipe. As it is a second look at the same eight laboratories, a gain only counts if the 95% interval lies below zero instead of the 90% interval. There is no third attempt.
+
+**The second attempt fails too: +0.27** (95% interval +0.10 to +0.44), human reads 2.07 for 1.86. So the lesson on read ends was not the cause.
+
+**But both trainings had a flaw that I found only afterwards: the reads lay too thinly.** The trainer learns errors only where at least 8 reads cover a place, 3 of them from each strand. The other laboratories share half of all letters, so with 19 instead of 13 each gives fewer, and `many.mix` still spread them over 270,000 letters of genome. Share of the reads that lie on places that can teach errors:
+
+| Training set | Human | Other laboratories, mean |
+|---|---:|---:|
+| SUP, present model, 13 laboratories | 83% | 84% |
+| **SUP, 19 laboratories** | 83% | **60%** |
+| HAC, five laboratories | 84% | 86% |
+
+So these two results say that this training set is worse, and not that more laboratories do harm. HAC had no such flaw. No third attempt is made without the word of the owner of the project, as the rule above excludes one.
