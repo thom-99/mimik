@@ -21,6 +21,7 @@ standard deviations between two sets."""
 
 import fcntl
 import gzip
+import hashlib
 import json
 import os
 import subprocess
@@ -37,7 +38,7 @@ from scipy.stats import norm, t as student
 import gather
 import realism
 from freeze import frozen
-from provenance import HERE, aside, sha
+from provenance import HERE, NOTE, aside, make, replace, sha, version
 from regions import ROOT as TRAINED
 
 HOME = Path("data/many")
@@ -158,8 +159,12 @@ def align(folder, preset, ref, files, out, sort=False):
     """The same mapping for all reads, real or not."""
     with (folder / "map.log").open("a") as log:
         maps = subprocess.Popen(["minimap2", "-t", "2", "-ax", preset, "-R", "@RG\\tID:1\\tSM:1", ref, *files], cwd=folder, stdout=subprocess.PIPE, stderr=log)
-        subprocess.run(["samtools", *(["sort", "-m", "256M"] if sort else ["view", "-h", "-F", "0x904"]), "-o", out, "-"], cwd=folder, stdin=maps.stdout, stderr=log, check=True)
-        if maps.wait():
+        try:
+            subprocess.run(["samtools", *(["sort", "-m", "256M"] if sort else ["view", "-1" if out.endswith("bam") else "-h", "-F", "0x904"]), "-o", out, "-"], cwd=folder, stdin=maps.stdout, stderr=log, check=True)
+        finally:        # without a reader the mapper ends as well
+            maps.stdout.close()
+            failed = maps.wait()
+        if failed:
             raise OSError(f"mapping failed in {folder}")
 
 
@@ -280,32 +285,50 @@ def length_of(profile, run):
 def stage(profile, run):
     """The genome of a run for judging, with its real reads on it. Runs are cut to the same number of molecules."""
     paired, folder = gather.KINDS[profile][2], HOME / profile / run
-    if (folder / "real/map.sam").exists():
+    source = home(run) / "map.bam"
+    # Real reads from before 30 December 2026 have no note of their origin, but were all checked.
+    if (folder / "real").exists() and not ((folder / "real" / NOTE).exists() and source.exists()):
         return folder
+    inputs = dict(stage="real reads", source=[source.stat().st_size, source.stat().st_mtime_ns], genome=GENOME, molecules=MOLECULES[paired],
+                  length=length_of(profile, run) if paired else None, preset=gather.preset(profile), aligner=version("minimap2"))
+    make(folder / "real", inputs, lambda new: real(profile, run, new))
+    return folder
+
+
+def mapped(folder, preset, files):
+    """Maps reads and tells what came of it."""
+    align(folder, preset, "../ref.fa", files, "map.bam")
+    count = 0
+    for f in files:
+        with pysam.FastxFile(str(folder / f)) as reads:
+            count += sum(1 for _ in reads)
+    on = int(subprocess.run(["samtools", "view", "-c", "map.bam"], cwd=folder, capture_output=True, text=True, check=True).stdout)
+    if not on:
+        raise OSError(f"no read of {folder} lies on its genome")
+    return dict(output="map.bam", reads=count, mapped=on)
+
+
+def real(profile, run, new):
+    paired, folder = gather.KINDS[profile][2], new.parent
     ref, known = genome(run)
     names, left = [], GENOME
     for n in sorted(ref, key=lambda n: -len(ref[n])):
         if left > 0 and len(ref[n]) >= 10_000:
             names.append(n)
             left -= len(ref[n])
-    (folder / "real").mkdir(parents=True, exist_ok=True)
-    (folder / "ref.fa").write_text("".join(f">{n}\n{ref[n][:GENOME]}\n" for n in names))
-    np.savez_compressed(folder / "known.npz", **{n: known[n][:GENOME] for n in names})
+    replace(folder / "ref.fa", lambda p: p.write_text("".join(f">{n}\n{ref[n][:GENOME]}\n" for n in names)))
+    replace(folder / "known.npz", lambda p: np.savez_compressed(p, **{n: known[n][:GENOME] for n in names}))
     got = [m for m in molecules(home(run) / "map.bam", paired, [(n, 0, min(len(ref[n]), GENOME) - (0 if paired else 1)) for n in names])]
     got.sort(key=lambda m: zlib.crc32(b"real " + m[0].split(None, 1)[0].encode()))
     if paired:
         got = cut(got, length_of(profile, run))
-    align(folder / "real", gather.preset(profile), "../ref.fa", fastq(folder / "real", "m", got[:int(1.5 * MOLECULES[paired])]), "map.sam")
-    return folder
+    return mapped(new, gather.preset(profile), fastq(new, "m", got[:int(1.5 * MOLECULES[paired])]))
 
 
 def write(profile, run, label, model, more=(), seed=11):
     """Reads of a model on the genome of a run."""
     paired, folder = gather.KINDS[profile][2], stage(profile, run)
-    out = folder / label
-    if (out / "map.sam").exists():
-        return
-    out.mkdir(exist_ok=True)
+    program = Path(os.environ.get("MIMIK") or MIMIK).resolve()
     row = next(r for r in gather.book()[profile]["runs"] if r["run"] == run)
     with pysam.FastxFile(str(folder / "ref.fa")) as f:
         size = sum(len(r.sequence) for r in f)
@@ -314,18 +337,23 @@ def write(profile, run, label, model, more=(), seed=11):
         with gzip.open(model) as f:
             cycles = min(cycles, max(json.load(f)["profile"]["lengths"]))
     bases = 1.7 * MOLECULES[paired] * (2 * cycles if paired else row["length"])
-    subprocess.run([str(MIMIK.resolve() if not os.environ.get("MIMIK") else Path(os.environ["MIMIK"]).resolve()), "dna", "--reference", "../ref.fa", "--model", str(Path(model).resolve()), "--coverage", f"{bases / size:.6f}", "--seed", str(seed),
-                    "--threads", "2", "--output", "m", *(["--read-length", str(cycles)] if paired else []), *more], cwd=out, check=True, capture_output=True)
-    files = ["m_R1.fastq.gz", "m_R2.fastq.gz"] if paired else ["m.fastq.gz"]
-    if paired:
-        with pysam.FastxFile(str(out / files[0])) as a, pysam.FastxFile(str(out / files[1])) as b:
-            texts = [tuple(f"@{r.name}\n{r.sequence}\n+\n{r.quality}\n" for r in m) for m in zip(a, b)]
-        files = fastq(out, "m", cut(texts, length_of(profile, run)))
-    align(out, gather.preset(profile), "../ref.fa", files, "map.sam")
+    ask = ["--coverage", f"{bases / size:.6f}", "--seed", str(seed), "--threads", "2", *(["--read-length", str(cycles)] if paired else []), *more]
+    inputs = dict(stage="simulated reads", model=sha(model), program=sha(program), reference=sha(folder / "ref.fa"), arguments=ask, length=length_of(profile, run) if paired else None,
+                  preset=gather.preset(profile), aligner=version("minimap2"))
+
+    def build(new):
+        subprocess.run([str(program), "dna", "--reference", "../ref.fa", "--model", str(Path(model).resolve()), "--output", "m", *ask], cwd=new, check=True, capture_output=True)
+        files = ["m_R1.fastq.gz", "m_R2.fastq.gz"] if paired else ["m.fastq.gz"]
+        if paired:
+            with pysam.FastxFile(str(new / files[0])) as a, pysam.FastxFile(str(new / files[1])) as b:
+                texts = [tuple(f"@{r.name}\n{r.sequence}\n+\n{r.quality}\n" for r in m) for m in zip(a, b)]
+            files = fastq(new, "m", cut(texts, length_of(profile, run)))
+        return mapped(new, gather.preset(profile), files)
+    make(folder / label, inputs, build)
 
 
 def sequence_length(folder):
-    with pysam.AlignmentFile(str(folder / "map.sam")) as f:
+    with pysam.AlignmentFile(str(realism.alignment(folder))) as f:
         return next(r.query_length for r in f if r.query_sequence)
 
 
@@ -346,16 +374,41 @@ def features(args):
 
 
 def apart(a, b, seed=1):
-    """How far two sets lie apart, in d'. Trees learn from one half and are judged by the other, and the other way round."""
+    """How far two sets lie apart, in d'."""
+    return deviations(areas(a, b, seed), min(len(a), len(b)))
+
+
+def compared(a, b, seed=1):
+    """The same, remembered by everything that goes into it, so a changed number, rule or tool never meets an old result."""
+    import sklearn
+    code = hashlib.sha256(repr((a.shape, a.dtype, b.shape, b.dtype, seed, sha(__file__), sha(realism.__file__), sklearn.__version__, np.__version__)).encode())
+    code.update(a.tobytes() + b.tobytes())
+    kept = HOME / "compared" / code.hexdigest()[:2] / f"{code.hexdigest()}.json"
+    if kept.exists():
+        return json.loads(kept.read_text())["d"]
+    halves = areas(a, b, seed)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    n = min(len(a), len(b))
+    d = float(deviations(halves, n))
+    replace(kept, lambda p: p.write_text(json.dumps(dict(d=d, areas=halves, molecules=n, seed=seed))))
+    return d
+
+
+def deviations(areas, n):
+    # An area of one would be infinitely far, so half a pair of molecules is left in doubt.
+    return 2**0.5 * norm.ppf(np.clip(np.mean(areas), 1 / n, 1 - 1 / n))
+
+
+def areas(a, b, seed):
+    """Trees learn from one half and are judged by the other, and the other way round."""
     from sklearn.ensemble import HistGradientBoostingClassifier
     n = min(len(a), len(b))
     x, y, half = np.concatenate([a[:n], b[:n]]), np.repeat([0, 1], n), np.tile(np.arange(n) % 2, 2)
     out = []
     for h in (0, 1):
         m = HistGradientBoostingClassifier(max_iter=100, learning_rate=0.1, random_state=seed).fit(x[half != h], y[half != h])
-        out.append(realism.area(m.predict_proba(x[half == h])[:, 1], y[half == h]))
-    # An area of one would be infinitely far, so half a pair of molecules is left in doubt.
-    return 2**0.5 * norm.ppf(np.clip(np.mean(out), 1 / n, 1 - 1 / n))
+        out.append(float(realism.area(m.predict_proba(x[half == h])[:, 1], y[half == h])))
+    return out
 
 
 def interval(table, level=LEVEL):
@@ -383,8 +436,8 @@ def judge(profile, runs, labels, most=6):
         jobs = [(f, label, paired) for label in ("real", *labels) for f in folders]
         sets = dict(zip([(j[1], j[0].name) for j in jobs], pool.map(features, jobs)))
         tasks = [(i, j, label) for i, j in pairs for label in ("real", *labels)] + [(i, i, label) for i in range(n) for label in labels]
-        found = dict(zip(tasks, pool.map(apart, [sets[label, runs[j]] for i, j, label in tasks], [sets["real", runs[i]] for i, j, label in tasks])))
-        halves = list(pool.map(apart, [sets["real", r][::2] for r in runs], [sets["real", r][1::2] for r in runs]))
+        found = dict(zip(tasks, pool.map(compared, [sets[label, runs[j]] for i, j, label in tasks], [sets["real", runs[i]] for i, j, label in tasks])))
+        halves = list(pool.map(compared, [sets["real", r][::2] for r in runs], [sets["real", r][1::2] for r in runs]))
     table = {label: np.full((n, n), np.nan) for label in ("real", *labels)}
     for (i, j, label), x in found.items():
         table[label][i, j] = x

@@ -15,9 +15,12 @@ pixi run realism PANEL [TOOL ...]     judge a panel
 pixi run realism summary PANEL ...    one verdict for the panels of all genomes of a platform
 """
 
+import hashlib
 import json
 import sys
 import warnings
+import zipfile
+import zlib
 from concurrent.futures import ProcessPoolExecutor
 from itertools import product
 from pathlib import Path
@@ -27,7 +30,7 @@ import pysam
 from scipy.stats import rankdata, t as student
 
 from fidelity import split, together
-from provenance import HERE, aside, sha
+from provenance import HERE, aside, replace, sha
 
 PANELS = Path("data/panel")
 STRETCH = 50_000
@@ -97,16 +100,31 @@ def describe(read, ref, mask):
     return sequence, quality, alignment, link
 
 
+def alignment(folder):
+    """The mapped reads of a set. Older sets hold them as text."""
+    return next((p for p in (Path(folder) / "map.bam", Path(folder) / "map.sam") if p.exists()), Path(folder) / "map.bam")
+
+
+def digest(arrays):
+    code = hashlib.sha256()
+    for name, x in arrays.items():
+        code.update(f"{name} {x.dtype} {x.shape} ".encode() + x.tobytes())
+    return code.hexdigest()
+
+
 def load(folder, ref, mask, paired):
-    """Features of all molecules and where they lie. They are kept beside the alignment until it or this program changes."""
-    source, kept = folder / "map.sam", folder / "features.npz"
-    origin = f"{source.stat().st_size} {source.stat().st_mtime_ns} {sha(HERE / 'realism.py')}"
+    """Features of all molecules and where they lie. They are kept beside the alignment until anything they come from changes."""
+    source, kept = alignment(folder), folder / "features.npz"
+    origin = f"{source.name} {source.stat().st_size} {source.stat().st_mtime_ns} {sha(HERE / 'realism.py')} {digest(ref)} {digest(mask)} {paired}"
     if kept.exists():
-        with np.load(kept) as z:
-            if str(z["origin"]) == origin:
-                return [z[g] for g in "abcd"], z["place"]
+        try:
+            with np.load(kept) as z:
+                if str(z["origin"]) == origin:
+                    return [z[g] for g in "abcd"], z["place"]
+        except (OSError, EOFError, ValueError, KeyError, zipfile.BadZipFile, zlib.error):
+            print(f"{kept} is damaged and is made again", flush=True)
     groups, place = measure(source, ref, mask, paired)
-    np.savez(kept, origin=origin, place=place, **dict(zip("abcd", groups)))
+    replace(kept, lambda p: np.savez(p, origin=origin, place=place, **dict(zip("abcd", groups))))
     return groups, place
 
 

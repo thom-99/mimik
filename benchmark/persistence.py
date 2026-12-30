@@ -66,7 +66,7 @@ def table(job):
     known = np.load(folder / "known.npz")
     known = {n: known[n].astype(bool) for n in known.files}
     rows, spread, sizes, reads, often = [], [], [], [], Counter()
-    with pysam.AlignmentFile(str(folder / label / "map.sam")) as f:
+    with pysam.AlignmentFile(str(many.realism.alignment(folder / label))) as f:
         for r in f:
             if r.flag & 0xF04 or r.mapping_quality < 20 or r.query_qualities is None or r.reference_length < SHORTEST or r.reference_name not in known:
                 continue
@@ -137,7 +137,7 @@ def main():
     profile, *labels = [x for x in sys.argv[1:] if x != "alone"]
     test = many.TESTS[profile]
     runs = [r["run"] for r in many.parts(profile, test[1] if test[0] == profile else test[0])[1]]
-    runs = [r for r in runs if all((many.HOME / profile / r / l / "map.sam").exists() for l in ("real", *labels))]
+    runs = [r for r in runs if all(many.realism.alignment(many.HOME / profile / r / l).exists() for l in ("real", *labels))]
     jobs = [(profile, r, l, alone) for l in ("real", *labels) for r in runs]
     with ProcessPoolExecutor(4) as pool:
         data = dict(zip(((l, r) for _, r, l, _ in jobs), pool.map(table, jobs)))

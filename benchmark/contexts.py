@@ -137,7 +137,7 @@ def of(archive, folder, label, careful=False):
             known[n], at = data[at:at + len(s)] == 1, at + len(s)
     places, total = contexts(refs), None
     for l in label.split("+"):
-        x = tally(folder / l / "map.sam", refs, known)
+        x = tally(many.realism.alignment(folder / l), refs, known)
         total = x if total is None else {n: total[n] + x[n] for n in x}
     if not archive:                                     # what no read of the sample covers is no ground for a comparison
         known = {n: known[n] & (total[n][4] > 0) for n in refs}
