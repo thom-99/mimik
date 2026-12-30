@@ -218,3 +218,5 @@ The change is +0.26 (+0.13 to +0.39), further away in seven of eight laboratorie
 | HAC, five laboratories | 84% | 86% |
 
 So these two results say that this training set is worse, and not that more laboratories do harm. HAC had no such flaw. No third attempt is made without the word of the owner of the project, as the rule above excludes one.
+
+**A last attempt, allowed by the owner of the project after reading the above.** Written before it is trained. `many.mix` takes shorter stretches of genome, so that the reads of every laboratory lie about 15 deep. Before any training, the reads of the other laboratories have to lie on places that can teach errors in at least 84% on average, as in the set of the present model. No lessons on read ends, three copies, the same eight laboratories and human reads, and the 95% interval below zero, as in the second attempt. Whatever comes out, this is the end of it.

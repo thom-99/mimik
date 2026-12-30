@@ -259,7 +259,9 @@ def mix(profile, kind, human, million, one=False):
         run = row["run"]
         each = (million * 1e6 - people) / len(labs) / labs[row.get("lab") or run]
         ref, known = genome(run)
-        places = pieces(known, SPAN[False], max(1, round(each / DEEP / SPAN[False])), zlib.crc32(run.encode()))
+        # The fewer letters a run gives, the shorter its stretch, as thin reads teach no errors.
+        size = min(SPAN[False], round(each / DEEP))
+        places = pieces(known, size, max(1, round(each / DEEP / size)), zlib.crc32(run.encode()))
         got = molecules(home(run) / "map.bam", False, places)
         keep = each / sum(len(m[0].split("\n", 2)[1]) for m in got)
         got = [m for m in got if zlib.crc32(b"deep " + m[0].split(None, 1)[0].encode()) < keep * 2**32]
