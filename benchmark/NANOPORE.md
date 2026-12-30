@@ -164,4 +164,77 @@ Approved by the owner of the project: train HAC and then SUP with the new labora
 
 If only the first holds, the user decides. If the first fails, HAC has not improved, and the user is asked whether to drop it.
 
-**Rule for SUP.** The 6 new laboratories of use join the 13 that teach already. The eight validation runs that no model learned from judge. The new model replaces the present one if its three copies are closer on average there, with the 90% interval below zero, and not further from human reads by more than 0.1. If it is a tie, the model of more laboratories is kept, as decided on 27 December, but only if it is no further away on human reads.
+**Rule for SUP.** The 6 new laboratories of use join the 13 that teach already. The eight validation runs that no model learned from judge. The new model replaces the present one if its three copies are closer on average there, with the 90% interval below zero, and not further from human reads by more than 0.1. If it is a tie, the model of more laboratories is kept, as decided on 27 December, but only if it is no further away on human reads. *Added before any SUP result:* the present recipe is judged with the table for repeats and whole courses, which it has earned already, so that only the new training makes a difference.
+
+## Results
+
+**Read starts, HAC.** One copy for each laboratory left out, judged on that laboratory. INIAV has too few reads of 4,000 letters for the measure at the ends, so four laboratories count there.
+
+| | Gap at the ends | Change | Distance, five laboratories |
+|---|---:|---:|---:|
+| As before | 3.22 | | 2.45 |
+| First and last run teach their qualities | 2.94 | -9% | -0.02 (-0.17 to +0.14) |
+| Whole courses alone | 2.08 | -35% | not judged |
+| **Both** | **1.59** | **-51%** | -0.05 (-0.24 to +0.15) |
+
+The lesson fails alone and passes with whole courses (asked: a third less), so HAC and SUP are trained with both. Most of the gain comes from the whole courses. Averaged by laboratory instead of over the pooled numbers, both together bring -37% and whole courses alone -34%.
+
+**HAC has not improved: the first condition fails, and the second as well.** Three copies each. Distance to the real run on the same genome, every laboratory judged by models that never saw it.
+
+| Left out | Present recipe | New |
+|---|---:|---:|
+| Pseudomonas, ERR17541599 | 1.86 | 1.73 |
+| INIAV, SRR36553030 | 2.89 | 3.00 |
+| Pittsburgh, SRR32484837 | 2.16 | 2.01 |
+| Aalborg, ERR14251433 | 2.20 | 1.70 |
+| Revivicor, SRR38631073 | 3.48 | 3.59 |
+| **Mean** | **2.52** | **2.41** |
+| Human reads, all five laboratories teach | **1.33** | **1.76** |
+
+1. -0.11, and the interval of -0.35 to +0.13 includes zero. Most of the gain is one laboratory, Aalborg. Two of five are further away.
+2. Human reads are 0.43 further away, where 0.3 was allowed.
+
+A classifier is right in 95.6% of cases instead of 96.3% on other laboratories, and in 89% instead of 83% on human reads. Lengths of two-letter repeats are close to real (gaps 0.20, 0.12, 0.14). Real HAC runs of two laboratories lie 2.72 apart, further than any model from its run on average, so one model can hardly be close to all of them. This is the second training with more laboratories that did not help, after three and now five. By the rule the user is asked whether HAC is dropped.
+
+**SUP: the new training fails clearly.** Three copies each, eight laboratories that no model learned from.
+
+| | Present recipe | New: 19 laboratories and lessons on read ends |
+|---|---:|---:|
+| Distance to the run on the same genome | 1.97 | 2.23 |
+| Human reads | 1.86 | 1.99 |
+
+The change is +0.26 (+0.13 to +0.39), further away in seven of eight laboratories, and +0.13 on human reads, where 0.1 was allowed. The present recipe stays.
+
+**A second attempt, written after this result and before its own.** The new training changed two things at once, the laboratories and the lesson on read ends. To tell them apart, the same 19 laboratories are trained once more without that lesson, three copies, everything else alike. The same rule holds against the present recipe. As it is a second look at the same eight laboratories, a gain only counts if the 95% interval lies below zero instead of the 90% interval. There is no third attempt.
+
+**The second attempt fails too: +0.27** (95% interval +0.10 to +0.44), human reads 2.07 for 1.86. So the lesson on read ends was not the cause.
+
+**But both trainings had a flaw that I found only afterwards: the reads lay too thinly.** The trainer learns errors only where at least 8 reads cover a place, 3 of them from each strand. The other laboratories share half of all letters, so with 19 instead of 13 each gives fewer, and `many.mix` still spread them over 270,000 letters of genome. Share of the reads that lie on places that can teach errors:
+
+| Training set | Human | Other laboratories, mean |
+|---|---:|---:|
+| SUP, present model, 13 laboratories | 83% | 84% |
+| **SUP, 19 laboratories** | 83% | **60%** |
+| HAC, five laboratories | 84% | 86% |
+
+So these two results say that this training set is worse, and not that more laboratories do harm. HAC had no such flaw. No third attempt is made without the word of the owner of the project, as the rule above excludes one.
+
+**A last attempt, allowed by the owner of the project after reading the above.** Written before it is trained. `many.mix` takes shorter stretches of genome, so that the reads of every laboratory lie about 15 deep. Before any training, the reads of the other laboratories have to lie on places that can teach errors in at least 84% on average, as in the set of the present model. No lessons on read ends, three copies, the same eight laboratories and human reads, and the 95% interval below zero, as in the second attempt. Whatever comes out, this is the end of it.
+
+**Result: a tie, so the present recipe stays.** 90% of the reads of the other laboratories lay on places that can teach errors, 78% or more in all but one (74%).
+
+| Training set | Three copies, same genome | Mean | Against the present recipe (95% interval) | Human reads, mean |
+|---|---|---:|---:|---:|
+| 13 laboratories, present recipe | 1.87, 1.92, 2.11 | 1.97 | | 1.86 |
+| 19 laboratories, enough depth | 2.08, 1.93, 2.06 | 2.02 | +0.05 (-0.06 to +0.17) | 1.83 |
+| 19 laboratories, too thin | 2.33, 2.16, 2.22 | 2.24 | +0.27 (+0.10 to +0.44) | 2.07 |
+
+So the thin reads made nearly all of the loss, and more laboratories do no harm and no good here. Real reads say the same without any network: 1,500 reads mixed from the 13 laboratories lie 1.66 from the judges, and from all 19 they lie 1.68 (1 laboratory 2.86, 4 laboratories 1.99, 8 laboratories 1.81).
+
+## Why results change so often
+
+- **Luck in the training.** Copies that differ only in their random start spread by 0.12 for SUP (10 degrees of freedom), 0.04 for PacBio Revio and 0.03 for PacBio Sequel II. Three copies against three can therefore not show a change of SUP below about 0.22, and of PacBio below 0.06 to 0.09. One model that writes four times scores 1.87 to 1.88, so it is the training and not the measurement.
+- **The intervals above are too narrow.** They cover the choice of laboratories and not the luck in the training. With both, the loss of the thin set is +0.27 ± 0.25. Smaller changes of SUP that were reported in this file were within luck.
+- **The best of three copies looks better than it is**, by about 0.10 for SUP. The figure to quote for a recipe is the mean of its copies.
+- **Where the distance comes from:** mostly from qualities (1.74 to 2.03 by them alone, 1.35 to 1.41 by errors alone). Over 18 copies the distance goes with how much quality jumps from one letter to the next, more than in real reads of the same mean and spread: correlation 0.88, and 0.85 among copies of one training set. Without this one number about half of the difference between copies and of the loss of the thin set is gone.
+- **A team of three copies**, each read from one of them, is a little closer than the mean of the copies in all four cases: SUP by 0.04, SUP thin by 0.03, Revio by 0.02, Sequel II by 0.05.
