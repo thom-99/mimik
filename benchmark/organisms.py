@@ -67,7 +67,7 @@ def judge(profile, jobs=4):
         list(pool.map(many.write, *zip(*[(profile, t[1], t[2], t[3]) for t in tasks])))
         sets = sorted({(t[1], t[2]) for t in tasks} | {(t[1], "real") for t in tasks})
         seen = dict(zip(sets, pool.map(many.features, [(many.HOME / profile / run, label, paired) for run, label in sets])))
-        far = dict(zip([(t[1], t[2]) for t in tasks], pool.map(many.apart, [seen[t[1], t[2]] for t in tasks], [seen[t[1], "real"] for t in tasks])))
+        far = dict(zip([(t[1], t[2]) for t in tasks], pool.map(many.compared, [seen[t[1], t[2]] for t in tasks], [seen[t[1], "real"] for t in tasks])))
     mean = lambda run, name: float(np.mean([x for (r, label), x in far.items() if r == run and label.startswith(name)]))
     out, new = {}, []
     for g, runs in groups(profile).items():

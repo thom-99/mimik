@@ -38,6 +38,27 @@ pub fn mark(seq: &[u8], runs: bool, out: &mut Vec<u8>) {
     }
 }
 
+/// Repeats of two letters whose length a machine gets wrong by whole units: classes by length in bases, and changes from
+/// `-MOST` to `MOST` units.
+pub const PAIRS: [usize; 6] = [9, 12, 16, 20, 28, 40];
+pub const MOST: usize = 8;
+pub const CHANGES: usize = 2 * MOST + 1;
+
+/// Start and end of every repeat of two different letters of at least the first class.
+pub fn pairs(seq: &[u8]) -> Vec<(usize, usize)> {
+    let (mut out, mut at) = (Vec::new(), 2);
+    while at < seq.len() {
+        let start = at - 2;
+        while at < seq.len() && seq[at] == seq[at - 2] && seq[at] != b'N' { at += 1 }
+        if at - start >= PAIRS[0] && seq[start] != seq[start + 1] { out.push((start, at)) }
+        at += 1;
+    }
+    out
+}
+
+/// Class of a repeat of `size` bases.
+pub fn class(size: usize) -> usize { PAIRS.iter().rposition(|&x| size >= x).unwrap_or(0) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,6 +82,15 @@ mod tests {
         // Unknown bases repeat nothing.
         assert_eq!(kinds(&[b'N'; 30], true), [NONE; 30]);
         assert!(kinds(b"", true).is_empty() && kinds(b"A", true) == [NONE]);
+    }
+
+    #[test]
+    fn repeats_of_two_letters_are_found_with_both_ends() {
+        assert_eq!(pairs(b"GGCACACACACATT"), [(2, 12)]);
+        assert_eq!(pairs(b"CACACACAGGTGTGTGTGT"), [(9, 19)]); // eight letters are too few
+        assert_eq!(pairs(b"CACACACACTCTCTCTCTC"), [(0, 9), (8, 19)]); // two may share a letter
+        assert!(pairs(&[b'A'; 40]).is_empty() && pairs(&[b'N'; 40]).is_empty() && pairs(b"").is_empty() && pairs(b"A").is_empty());
+        assert_eq!([9, 11, 12, 19, 27, 28, 39, 40, 900].map(class), [0, 0, 1, 2, 3, 4, 4, 5, 5]);
     }
 
     #[test]

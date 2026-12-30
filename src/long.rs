@@ -185,6 +185,13 @@ pub struct Long {
     pub stretch: usize,
     #[serde(default)]
     pub courses: Vec<Vec<Vec<u8>>>,
+    /// Whether a course that is too long keeps its beginning and its end. Set by hand where a test showed that it helps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole: bool,
+    /// How often a repeat of two letters is read too short or too long by whole units, [class of length][change], see `repeat::pairs`.
+    /// Without it the network alone decides, which goes from run to run and hardly ever changes whole units.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pairs: Vec<f32>,
     /// Quality level of the next stretch, [read group][level before, last for the first stretch][level]. It serves
     /// groups without courses, and models of format 20, which have none.
     pub drift: Vec<f32>,
@@ -246,6 +253,9 @@ impl Long {
         }
         if ![0, NEAR * TOGETHER].contains(&self.joint.len()) || !self.joint.iter().all(|x| (1e-6..1e6).contains(x)) {
             return Err("factors of errors are invalid");
+        }
+        if !self.pairs.is_empty() && (self.pairs.len() != repeat::PAIRS.len() * repeat::CHANGES || !drawable(&self.pairs, repeat::CHANGES)) {
+            return Err("changes of repeats are invalid");
         }
         if self.recent.len() != if shape.more { 2 * (RECENT - 1) } else { 0 } || self.recent.chunks(RECENT - 1).any(|x| !x.is_sorted()) {
             return Err("classes of recent qualities are invalid");
@@ -321,8 +331,9 @@ fn stretches(len: usize, size: usize) -> usize {
 }
 
 /// Levels of `need` stretches from the courses of real reads: a random part of one that is long enough, or several
-/// end to end. Courses far longer than needed are avoided, as long reads may differ from short ones.
-fn follow(courses: &[Vec<u8>], need: usize, rng: &mut Rng, out: &mut Vec<usize>) {
+/// end to end. Courses far longer than needed are avoided, as long reads may differ from short ones. Real reads begin and end
+/// poorly, so a `whole` course keeps both ends and loses a part between them, where the levels on both sides are most alike.
+fn follow(courses: &[Vec<u8>], need: usize, whole: bool, rng: &mut Rng, out: &mut Vec<usize>) {
     while out.len() < need && !courses.is_empty() {
         let left = need - out.len();
         let miss = |n: usize| if n >= left { n - left } else { 2 * (left - n) };
@@ -332,8 +343,17 @@ fn follow(courses: &[Vec<u8>], need: usize, rng: &mut Rng, out: &mut Vec<usize>)
             let other = &courses[rng.below(courses.len())];
             if miss(other.len()) < miss(best.len()) { best = other }
         }
-        let from = rng.below(best.len().saturating_sub(left) + 1);
-        out.extend(best[from..].iter().take(left).map(|&x| x as usize));
+        let long = best.len().saturating_sub(left);
+        // The first of the best places counts, from a random one on.
+        let step = |at: usize| if at == 0 || at == left { u8::MAX } else { best[at - 1].abs_diff(best[at + long]) };
+        let (at, from) = if whole && long > 0 {
+            let turn = rng.below(left + 1);
+            let at = (0..=left).map(|i| (turn + i) % (left + 1)).min_by_key(|&at| step(at)).unwrap();
+            (at, at + long)
+        } else {
+            (0, rng.below(long + 1))
+        };
+        out.extend(best[..at].iter().chain(best[from..].iter().take(left - at)).map(|&x| x as usize));
     }
 }
 
@@ -650,7 +670,7 @@ fn piece(n: usize, share: f64, least: usize, ends: bool, rng: &mut Rng) -> Range
 /// the length of their stretches.
 #[allow(clippy::too_many_arguments)]
 fn collect(r: &Read, seq: &[u8], steps: &[Step], bases: &[(usize, usize, Role)], known: &[bool],
-           index: &[usize; 94], shape: Shape, levels: (&[usize], usize), cap: &[usize; 4], wanted: Range<usize>, out: &mut Data) {
+           index: &[usize; 94], shape: Shape, levels: (&[usize], usize), cap: &[usize; 4], edges: [bool; 2], wanted: Range<usize>, out: &mut Data) {
     out.starts.push(out.ticks.len() as u32);
     // As the molecule shows them, in reading direction.
     let source = steps[0].start..steps[steps.len() - 1].start + steps[steps.len() - 1].len;
@@ -679,7 +699,7 @@ fn collect(r: &Read, seq: &[u8], steps: &[Step], bases: &[(usize, usize, Role)],
             let (q, _, role) = base(x);
             let value = index[(r.qual[q] as usize).min(93)];
             let tag = tag(role, s.len, k, own, s.change() != 0 || (gone && k == 0));
-            if inside { out.marks.push(Mark { extra: extra(tag, k, own, &qualities, shape), value: if known[j] { value as u8 } else { SKIP } }) }
+            if inside { out.marks.push(Mark { extra: extra(tag, k, own, &qualities, shape), value: if known[j] || j == 0 && edges[0] || j + 1 == steps.len() && edges[1] { value as u8 } else { SKIP } }) }
             qualities.then(x - begin, value, r.qual[q].min(93));
             k += (role != Role::Foreign) as usize;
         }
@@ -897,6 +917,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     let (mut folds, mut glued) = (Vec::new(), Vec::new());
     let mut courses = vec![Vec::new(); READS];
     let mut trials: Vec<(Vec<u8>, usize, usize)> = Vec::new();
+    let teach = std::env::var_os("MIMIK_EDGES").is_some();
     let mut middles = Middles::new(reference);
     let (mut placed, some, mut lot) = (Vec::new(), PLACED / total as f64, Rng::new(effort.seed, 2));
     let (mut identity, mut informative, mut reads, mut real) = (0.0, 0u64, 0u64, Counts::new(k));
@@ -971,8 +992,10 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             before = level;
         }
         courses[group].push(levels.iter().map(|&x| x as u8).collect());
+        // The first and last run are cut by the read, so their length teaches nothing, but their qualities do.
+        let edges = [(0, 1), (ends, ends - 1)].map(|(j, next)| teach && covered.get(r.contig, steps[j].start) && [j, next].iter().all(|&i| code(steps[i].base) < 4 && !variants.contains(&(r.contig, steps[i].start))));
         let wanted = piece(steps.len(), keep, least, !guided, &mut rng);
-        if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &[RUN; 4], wanted, &mut data) }
+        if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &[RUN; 4], edges, wanted, &mut data) }
         let source = &seq[steps[0].start..steps[ends].start + steps[ends].len];
         let size = source.len().min(TRIAL);
         let start = rng.below(source.len() - size + 1);
@@ -1047,7 +1070,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
             let known: Vec<bool> = (0..n).map(|j| j > 0 && j + 1 < n && steps[j - 1..=j + 1].iter().all(|s| code(s.base) < 4)).collect();
             let levels: Vec<usize> = means_of(r, &steps, &bases, stretch).iter().map(|&x| part(&cuts, x)).collect();
             let wanted = piece(n, (UNSEEN * 1.35 / all).min(1.0), LEAST, !guided, &mut rng);
-            if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &cap, wanted, &mut unseen) }
+            if !wanted.is_empty() { collect(r, seq, &steps, &bases, &known, &index, shape, (&levels, stretch), &cap, [false; 2], wanted, &mut unseen) }
             Ok(())
         })?;
         classify(&mut unseen, &recent, shape);
@@ -1081,7 +1104,7 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     let mut model = Long {
         glue: glued.len() as f32 / ragged_seen.max(1.0), glued: thin(glued, FOLDS),
         reads, mean_identity: identity / informative.max(1) as f64, shortest, longest, lengths: histogram, cap, size, foreign,
-        stretch, courses: courses.into_iter().map(|x| thin(x, COURSES)).collect(),
+        stretch, courses: courses.into_iter().map(|x| thin(x, COURSES)).collect(), whole: false, pairs: Vec::new(),
         joint: vec![1.0; NEAR * TOGETHER], recent, stands, more: more.iter().map(|x| x.0 / x.1.max(1.0)).collect(),
         adapters: clips.map(|x| Adapter::find(&x)), slips: noticed(slips.learn(k, READS), effort.seed), worst: (worst * 1.0001).min(1.0),
         ragged: ragged.iter().map(|x| x / ragged_seen.max(1.0)).collect(), ragged_size, ragged_quality, drift, odds: vec![1.0; LONG * PARTS[3]], tilt: untilted(&alphabet, &used, ROLES), alphabet, net,
@@ -1163,6 +1186,7 @@ struct Tables {
     site: Factors,
     loops: Option<Loops>,
     noise: Option<Alias>,
+    pairs: Option<Alias>,
     /// Chance to read a molecule by its GC percent. Empty without an effect.
     gc: Vec<f64>,
 }
@@ -1186,6 +1210,7 @@ impl Tables {
             loops: Loops::new(&m.slips, m.alphabet.len()),
             gc: m.gc.iter().map(|x| (x / m.gc.iter().fold(0f32, |a, &b| a.max(b))) as f64).collect(),
             noise: (!m.slips.garbled.is_empty()).then(|| Alias::new(&m.slips.noise, m.alphabet.len())),
+            pairs: (!m.pairs.is_empty()).then(|| Alias::new(&m.pairs, repeat::CHANGES)),
         }
     }
 }
@@ -1432,6 +1457,9 @@ struct Pen {
     /// Quality level of each stretch of the current part, the place in its template and what was written last.
     levels: Vec<usize>,
     repeats: Vec<u8>,
+    /// Repeats of two letters still to come, the next one last, and how many units of the current one have to be written once more.
+    pairs: Vec<(usize, usize)>,
+    again: usize,
     at: usize,
     last: Before,
     before: usize,
@@ -1455,7 +1483,7 @@ impl Pen {
     fn new(parts: Vec<Part>, rng: Rng) -> Self {
         let n = parts.iter().map(|p| p.template.len()).sum::<usize>();
         Pen { rng, parts, seq: Vec::with_capacity(n + n / 8), qual: Vec::with_capacity(n + n / 8), path: None, right: 0, aligned: 0, genomic: 0,
-            levels: Vec::new(), repeats: Vec::new(), at: 0, last: Before::none(0), before: 0, gone: false, near: [0; 2], run: 0, stuck: usize::MAX, jump: usize::MAX, garble: usize::MAX, garbled: 0.0 }
+            levels: Vec::new(), repeats: Vec::new(), pairs: Vec::new(), again: 0, at: 0, last: Before::none(0), before: 0, gone: false, near: [0; 2], run: 0, stuck: usize::MAX, jump: usize::MAX, garble: usize::MAX, garbled: 0.0 }
     }
 
     /// Prepares the next part.
@@ -1465,8 +1493,12 @@ impl Pen {
         let (group, mut level) = (part.group.unwrap_or_else(|| t.groups.sample(span, &mut self.rng)), LEVELS);
         self.levels.clear();
         repeat::mark(&part.template, false, &mut self.repeats);
+        if t.pairs.is_some() {
+            self.pairs = repeat::pairs(&part.template);
+            self.pairs.reverse();
+        }
         let need = stretches(part.length, m.stretch);
-        if let Some(courses) = m.courses.get(group) { follow(courses, need, &mut self.rng, &mut self.levels) }
+        if let Some(courses) = m.courses.get(group) { follow(courses, need, m.whole, &mut self.rng, &mut self.levels) }
         for _ in self.levels.len()..need {
             level = t.drift.sample(group * (LEVELS + 1) + level, &mut self.rng);
             self.levels.push(level);
@@ -1611,7 +1643,37 @@ impl Pen {
             if from >= self.jump { self.jump = self.at.saturating_add(slips::wait(m.slips.lost, &mut self.rng)) }
             else { self.garble = self.at.saturating_add(slips::wait(self.garbled, &mut self.rng)) }
         }
-        self.at < template.len()
+        if let Some(changes) = &t.pairs { self.stutter(changes) }
+        self.at < self.parts[self.parts.len() - 1].template.len()
+    }
+}
+
+impl Pen {
+    /// After the first unit of a repeat of two letters its next ones may be left out, or that unit is written again.
+    fn stutter(&mut self, changes: &Alias) {
+        while self.pairs.last().is_some_and(|x| x.1 < self.at + 2) { self.pairs.pop(); self.again = 0 }
+        let Some(&(start, end)) = self.pairs.last() else { return };
+        if self.at != start + 2 { return }
+        if self.again == 0 {
+            let change = changes.sample(repeat::class(end - start), &mut self.rng) as i32 - repeat::MOST as i32;
+            if change <= 0 {
+                self.pairs.pop();
+                let gone = (2 * change.unsigned_abs() as usize).min((end - self.at) / 2 * 2);
+                if gone == 0 { return }
+                if let Some(path) = &mut self.path { path.extend(std::iter::repeat_n(self.seq.len(), gone)) }
+                self.at += gone;
+                self.aligned += gone;
+                (self.gone, self.before, self.near[0]) = (true, past(-1, false, false), 1);
+                return;
+            }
+            self.again = change as usize + 1;
+        }
+        self.again -= 1;
+        if self.again == 0 { self.pairs.pop(); return }
+        // The letters written so far become the extra ones, which match nothing.
+        if let Some(path) = &mut self.path { path.truncate(path.len() - 2) }
+        self.at = start;
+        (self.genomic, self.right) = (self.genomic.saturating_sub(2), self.right.saturating_sub(2));
     }
 }
 
@@ -1799,6 +1861,40 @@ mod tests {
         };
         assert!(role(b"CGGAATC") == Role::Slip && role(b"CGAATTC") == Role::Slip);
         assert!(role(b"CGAGATC") == Role::Sub && role(b"CGTAATC") == Role::Sub && role(b"CGAACTC") == Role::Sub);
+    }
+
+    #[test]
+    fn repeats_change_by_whole_units_and_the_path_follows() {
+        let written = |template: &[u8], change: i32| {
+            let mut one = vec![0f32; repeat::PAIRS.len() * repeat::CHANGES];
+            one.chunks_mut(repeat::CHANGES).for_each(|x| x[(change + repeat::MOST as i32) as usize] = 1.0);
+            let part = Part { template: template.to_vec(), from: 0, length: template.len(), group: None, ends: [false; 2] };
+            let mut pen = Pen { path: Some(Vec::new()), ..Pen::new(vec![part], Rng::new(1, 0)) };
+            pen.pairs = repeat::pairs(template);
+            pen.pairs.reverse();
+            let table = Alias::new(&one, repeat::CHANGES);
+            while pen.at < template.len() {
+                let n = template[pen.at..].iter().take_while(|&&b| b == template[pen.at]).count();
+                let from = pen.seq.len();
+                pen.path.as_mut().unwrap().extend(from..from + n);
+                pen.seq.extend_from_slice(&template[pen.at..pen.at + n]);
+                pen.at += n;
+                pen.stutter(&table);
+            }
+            let path = pen.path.unwrap();
+            assert!(path.len() == template.len() && path.is_sorted() && pen.at == template.len());
+            (String::from_utf8(pen.seq).unwrap(), path)
+        };
+        let template = b"GGCACACACACATTGTGTGTGTGGA";
+        assert_eq!(written(template, 0).0.as_bytes(), template);
+        assert_eq!(written(template, 1).0, "GGCACACACACACATTGTGTGTGTGTGGA");
+        assert_eq!(written(template, 3).0, "GGCACACACACACACACATTGTGTGTGTGTGTGTGGA");
+        assert_eq!(written(template, -2).0, "GGCACACATTGTGTGGA");
+        // The first unit always stays.
+        assert_eq!(written(template, -8).0, "GGCATTGGA");
+        // The base after an added unit stands two later.
+        let (seq, path) = written(template, 1);
+        assert!((0..template.len()).all(|i| seq.as_bytes()[path[i]] == template[i]));
     }
 
     #[test]
@@ -2029,21 +2125,34 @@ mod tests {
     fn levels_follow_the_courses_of_real_reads() {
         let mut rng = Rng::new(8, 0);
         let rising: Vec<u8> = (0..12).collect();
-        let levels = |courses: &[Vec<u8>], need: usize, rng: &mut Rng| { let mut out = Vec::new(); follow(courses, need, rng, &mut out); out };
+        let levels = |courses: &[Vec<u8>], need: usize, whole: bool, rng: &mut Rng| { let mut out = Vec::new(); follow(courses, need, whole, rng, &mut out); out };
         // A part of a longer course keeps its order, and every part is used.
         let mut starts = HashSet::new();
         for _ in 0..200 {
-            let x = levels(std::slice::from_ref(&rising), 10, &mut rng);
+            let x = levels(std::slice::from_ref(&rising), 10, false, &mut rng);
             assert!(x.len() == 10 && x.windows(2).all(|w| w[1] == w[0] + 1));
             starts.insert(x[0]);
         }
         assert_eq!(starts, HashSet::from([0, 1, 2]));
+        // A whole one keeps its beginning and its end, and what is left out lies between places that are alike.
+        let hill: Vec<u8> = vec![0, 5, 9, 9, 9, 9, 9, 9, 6, 1];
+        for need in 5..=10 {
+            let x = levels(std::slice::from_ref(&hill), need, true, &mut rng);
+            assert!(x.len() == need && x[..3] == [0, 5, 9] && x[need - 2..] == [6, 1], "{x:?}");
+        }
+        // Where all places are equally good, each of them is used. A single stretch is the first or the last one.
+        let left_out: HashSet<usize> = (0..300).map(|_| levels(std::slice::from_ref(&rising), 10, true, &mut rng).windows(2).position(|w| w[1] == w[0] + 3).unwrap()).collect();
+        assert_eq!(left_out, (0..9).collect());
+        assert_eq!((0..50).map(|_| levels(std::slice::from_ref(&rising), 1, true, &mut rng)[0]).collect::<HashSet<_>>(), HashSet::from([0, 11]));
         // Short courses are put end to end, and one that fits is preferred.
-        assert_eq!(levels(&[vec![1, 2]], 5, &mut rng), [1, 2, 1, 2, 1].map(|x: usize| x));
-        let fits = (0..200).filter(|_| levels(&[vec![7; 2], rising[..6].to_vec()], 6, &mut rng) == [0, 1, 2, 3, 4, 5]).count();
-        assert!(fits > 195);
+        for whole in [false, true] {
+            let joined = levels(&[vec![1, 2]], 5, whole, &mut rng);
+            assert!(joined[..4] == [1, 2, 1, 2] && joined.len() == 5);
+            let fits = (0..200).filter(|_| levels(&[vec![7; 2], rising[..6].to_vec()], 6, whole, &mut rng) == [0, 1, 2, 3, 4, 5]).count();
+            assert!(fits > 195);
+        }
         // Without courses the table of moves decides.
-        assert!(levels(&[], 5, &mut rng).is_empty());
+        assert!(levels(&[], 5, false, &mut rng).is_empty());
     }
 
     /// A read written by the model must teach exactly what the model was told when it wrote it.
@@ -2065,7 +2174,7 @@ mod tests {
             }
             walk(&r, &genome, &mut steps, &mut bases);
             let mut d = Data::default();
-            collect(&r, &genome, &steps, &bases, &vec![true; steps.len()], &index, shape, (&[7], WIDE), &[RUN; 4], 0..steps.len(), &mut d);
+            collect(&r, &genome, &steps, &bases, &vec![true; steps.len()], &index, shape, (&[7], WIDE), &[RUN; 4], [false; 2], 0..steps.len(), &mut d);
             seen.push((d.ticks.iter().map(|t| (t.rows, t.outcome, t.at)).collect::<Vec<_>>(), d.marks.iter().map(|m| (m.extra, m.value)).collect::<Vec<_>>()));
         }
         assert_eq!(seen[0], seen[1]);
@@ -2073,7 +2182,7 @@ mod tests {
         let r = read(0, b"GATTGACGGACCATG", vec![(Kind::Match, 2), (Kind::Deletion, 1), (Kind::Match, 4), (Kind::Insertion, 1), (Kind::Match, 8)]);
         walk(&r, reference, &mut steps, &mut bases);
         let mut d = Data::default();
-        collect(&r, reference, &steps, &bases, &vec![true; steps.len()], &index, shape, (&[7], WIDE), &[RUN; 4], 2..5, &mut d);
+        collect(&r, reference, &steps, &bases, &vec![true; steps.len()], &index, shape, (&[7], WIDE), &[RUN; 4], [false; 2], 2..5, &mut d);
         assert_eq!(d.ticks.iter().map(|t| (t.rows, t.outcome)).collect::<Vec<_>>(), seen[0].0[2..5].iter().map(|t| (t.0, t.1)).collect::<Vec<_>>());
         assert_eq!(d.marks.len() as u32, seen[0].0[5].2 - seen[0].0[2].2);
         assert_eq!(seen[0].0[2].1, [2, 3, 0]); // T run one shorter

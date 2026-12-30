@@ -86,3 +86,82 @@ Closer in two of three and clearly further away on human reads. Three laboratori
 - 11 sealed SUP runs, enough for a verdict in a third final test. Opening them needs about 1.3 GB.
 - The way the model draws good and poor reads and lets errors gather, and training that depends less on chance.
 - SUP 5.2 is told by 52 studies of 29 laboratories, enough for a model of its own.
+
+# A wider search, 30 December 2026
+
+The search above looked at one run of each study. This one reads the file names and descriptions of all 115,491 runs, and the first bytes of one file for every set-up of a study. No model is trained in this round.
+
+**Rules, written before the draw:**
+
+1. A run fits if its laboratory names the basecaller (mode and version 5.0) in the file, in words or in a file name, or tells the mode and a version of Dorado that stands for 5.0. Duplex, corrected, enriched and mixed samples stay out, as before.
+2. Limits as before: at least 5,000 reads, 100 million letters and 1,000 letters a read on average, a genome of the sample or of its species of up to 45 million letters, or the chloroplast of a plant.
+3. One run of each laboratory, in random order. A laboratory that was drawn before for SUP or HAC is left out, also under another name.
+4. HAC is drawn first, then SUP. Two fifths are sealed before a read is seen. PRJEB85558 stays open, as its files were looked at before.
+5. Of PRJEB85558 the four runs that were asked for are checked too (ERR14251427, ERR14251415, ERR14294026, ERR14251439). All of them are one laboratory, one flow cell and one basecaller.
+6. HAC only, as it has so few laboratories: PRJNA1498578 of Heinrich Heine University holds seven *Curvibacter* strains without a species name, so no genome can be found by name. A strain may take the genome of the closest named strain of its genus if at least 80% of its reads align to it, and these at 95% of the letters or more, the usual border between species. After that come the same checks as for all others. It is looked at outside the draw, so it can never be sealed.
+
+**A limit corrected, before any HAC run that is only described was judged.** A description counts as wrong if few bases have a quality of 40 or more. The limit of 20% came from SUP and would have refused real HAC reads. Aalborg gives the same reads by three basecallers of version 5.0, so it can be read off:
+
+| Sample | Simple basecaller | HAC |
+|---|---:|---:|
+| *Desulfobacca acetoxidans* | 1% | 14% |
+| *Sphaerobacter thermophilus* | 2% | 22% |
+| *Salmonella bongori* | 2% | |
+| *Thermanaerovibrio acidaminovorans* | | 14% |
+
+The limit for HAC is 8% now and stays at 20% for SUP, whose laboratories all have 38% or more. A basecaller that the original file names is proof, also where the archive's copy, which is read for the check, has lost it. No run of the draws before changes sides.
+
+## What the draw found
+
+| | HAC | SUP |
+|---|---:|---:|
+| Studies that fit the basecaller and were not used before | 8 | 83 |
+| New laboratories drawn | 3 | 14 |
+| Sealed before any read was seen | 1 | 6 |
+| Open | 2 | 8 |
+| By rule 6 | 1 | |
+| **New laboratories of use, open** | **3** | **6** |
+| Usable open laboratories before | 3 | 18 |
+
+No model was trained. The other SUP studies were large animals and plants without a usable genome, or laboratories that had been drawn before: of 1,308 runs left out for that reason, most are of Sciensano.
+
+| New HAC laboratory | Run | Organism | Basecaller known from | Reads that fit | Errors |
+|---|---|---|---|---:|---:|
+| Aalborg University | ERR14251433 | *Methanocaldococcus jannaschii* | file | 99.7% | 1.1% |
+| Revivicor | SRR38631073 | *Escherichia coli* | MinKNOW 25.05 | 94.3% | 0.7% |
+| Heinrich Heine University | SRR39753937 | *Curvibacter* AEP2.5 | description | 92.9% | 1.1% |
+| University of Leicester | SRR38285092 | *Elymus ciliaris*, chloroplast | Dorado 7.9.8 | sealed | |
+
+The four runs of Aalborg that were asked for are all of use: ERR14251427 (99.8% of the reads fit, 1.0% errors), ERR14251415 (99.9%, 0.9%), ERR14294026 (99.0%, 1.5%) and ERR14251439 (99.1%, 1.2%). They are in `gathered.json` under `extra`, as they are no laboratories of their own. ERR14251415 is filed as *Trichormus variabilis*, but its label says PCC 7120, and that is what it is: 99.8% like GCA_000009705.1 and 85% like both genomes of *T. variabilis*.
+
+Notes on single runs:
+
+- Of six *Curvibacter* strains looked at, AEP2.5 (91% of the reads align, 98.0% the same) and AEP2.7 (99%, 96.8%) belong to the species of AEP1-3, GCA_002163715.1. The seventh was not looked at. AEP2.5 has 1,860 confident errors in a million letters, where other HAC runs have 70 to 210. No rule speaks against it, but look at that before it teaches.
+- California State University names Dorado 7.9.8 with super accurate basecalling, but only 1% of the letters have high quality. The simple basecaller wrote them.
+- The draw first held a run of MD Anderson Cancer Center (SRR40569180), as the check for contradicting kits took the sample name MB11409 for a kit of version 14. The check was mended and the run taken out unopened. The sealed runs stayed the same.
+- HAC studies that name no version and stay out: USDA (PRJNA1170244, PRJNA1148104), Kyushu Medical (PRJDB42318), Sun Yat-Sen (PRJNA1424892), Nagasaki (PRJDB40029), Westerdijk (PRJNA1124242), Indonesia (PRJNA1434713). *Pythium* of USDA (PRJNA1228585) is HAC 5.0 by its file name and date, but has no genome. The benchmark of the University of Zurich (PRJEB90249) was made before version 5.0, as [its paper](https://link.springer.com/article/10.1186/s12920-025-02305-2) says.
+- Oklahoma State University (*Theileria orientalis* from cattle blood): none of 1,500 reads touches the genome of the parasite. The reads are of the host.
+- When the draw was made, 115 further set-ups had been read, and all but five of those whose file name tells a mode. The reading goes on. What it finds later is left for another draw.
+
+
+# New training of HAC and SUP, 30 December 2026
+
+Approved by the owner of the project: train HAC and then SUP with the new laboratories and all improvements so far. **Everything down to "Results" was written before any training.**
+
+**One laboratory less for HAC.** The *Curvibacter* run of Düsseldorf (SRR39753937) has 1,754 confident errors in a million letters, where three others have 104 to 113. 56% of them lie in 5% of the genome (11 and 14% in the two runs whose genome is known nearly everywhere), and at no place do a fifth of the reads agree. So some reads come from a related bacterium. It neither teaches nor counts. Five clean laboratories remain: Pseudomonas (ERR17541599), INIAV (SRR36553030), Pittsburgh (SRR32484837), Aalborg (ERR14251433, with two more of its runs, ERR14251427 and ERR14251415, to teach) and Revivicor (SRR38631073).
+
+**What is new in the training**
+
+- the laboratories above, each with as many letters, and human cells as the other half,
+- the table for repeats of two letters ([REPEATS.md](REPEATS.md)), if the corrected trainer passes there,
+- quality courses that keep both ends (`whole`), for SUP, where they passed,
+- *to be tested on HAC first:* the first and last run of letters of a read teach their qualities. So far they taught nothing, so the network never learned how a read begins. It is kept if the gap at the ends of reads falls by at least a third against the same training without it, and the distances do not rise by more than 0.05. The gap is that of [STAIRCASE.md](STAIRCASE.md): the mean difference from real reads in six quality numbers at both ends. One copy for each laboratory left out decides, on that laboratory. *Added before any result:* the same copies are also judged with whole courses switched on, which helped HAC by 22% alone and harmed nothing. If both pass, the one with the smaller gap is taken.
+
+**Rule for HAC.** Three copies of each training. Every one of the five laboratories is left out once and judged by the models that never saw it. The new recipe replaces the present model if
+
+1. over the five laboratories it is closer than the present recipe (human cells only, with the same repeat table) on average, and the 90% interval that leaves out one laboratory in turn lies below zero, and
+2. the model of all five laboratories is not further from the human validation run by more than 0.3, the margin of the final tests.
+
+If only the first holds, the user decides. If the first fails, HAC has not improved, and the user is asked whether to drop it.
+
+**Rule for SUP.** The 6 new laboratories of use join the 13 that teach already. The eight validation runs that no model learned from judge. The new model replaces the present one if its three copies are closer on average there, with the 90% interval below zero, and not further from human reads by more than 0.1. If it is a tie, the model of more laboratories is kept, as decided on 27 December, but only if it is no further away on human reads.
