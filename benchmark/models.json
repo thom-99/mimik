@@ -63,9 +63,9 @@
   "sequel2-hifi": {
     "instrument": "Sequel II and IIe",
     "chemistry": "HiFi, any library",
-    "reads_from": "23 runs of microbes, each from another study and held against the genome of its own sample: SRR15345381, SRR26473136, SRR35898010, SRR35310066, SRR25608256, SRR28785304, SRR25991521, SRR30162148, ERR12742679, SRR33468291, SRR27458461, SRR30742838, SRR38673298, SRR30814234, SRR31609072, SRR28560684, SRR28961922, SRR23280353, SRR26961106, SRR32326504, SRR32076116, SRR41029254, ERR14041884",
-    "licence": "public in the Sequence Read Archive",
-    "limits": "The model writes the average of many laboratories, --vary-run a run of its own. Learned from microbes only. For human libraries of 15 to 20 kb like those of NIST (Genome in a Bottle) use sequel2-hifi-20kb."
+    "reads_from": "23 runs of bacteria, 14 of other organisms, each from another study and held against the genome of its own sample (an archaeon, five fungi, an alga, two parasites, thale cress, two worms and a midge), and human reads of GIAB HG005: SRR15345381, SRR26473136, SRR35898010, SRR35310066, SRR25608256, SRR28785304, SRR25991521, SRR30162148, ERR12742679, SRR33468291, SRR27458461, SRR30742838, SRR38673298, SRR30814234, SRR31609072, SRR28560684, SRR28961922, SRR23280353, SRR26961106, SRR32326504, SRR32076116, SRR41029254, ERR14041884, SRR30209458, SRR35007011, SRR28417289, SRR13577847, SRR24974615, SRR33148787, SRR33632501, SRR32557941, ERR10863580, ERR8666127, ERR13363569, SRR22507561, SRR32971245, ERR15345495",
+    "licence": "public in the Sequence Read Archive, human reads public GIAB reference data, acknowledge NIST",
+    "limits": "The model writes the average of many laboratories, --vary-run a run of its own. For human libraries of 15 to 20 kb like those of NIST (Genome in a Bottle) use sequel2-hifi-20kb."
   },
   "sequel2-hifi-20kb": {
     "instrument": "Sequel II",
