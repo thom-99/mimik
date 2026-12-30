@@ -165,3 +165,16 @@ Approved by the owner of the project: train HAC and then SUP with the new labora
 If only the first holds, the user decides. If the first fails, HAC has not improved, and the user is asked whether to drop it.
 
 **Rule for SUP.** The 6 new laboratories of use join the 13 that teach already. The eight validation runs that no model learned from judge. The new model replaces the present one if its three copies are closer on average there, with the 90% interval below zero, and not further from human reads by more than 0.1. If it is a tie, the model of more laboratories is kept, as decided on 27 December, but only if it is no further away on human reads.
+
+## Results
+
+**Read starts, HAC.** One copy for each laboratory left out, judged on that laboratory. INIAV has too few reads of 4,000 letters for the measure at the ends, so four laboratories count there.
+
+| | Gap at the ends | Change | Distance, five laboratories |
+|---|---:|---:|---:|
+| As before | 3.22 | | 2.45 |
+| First and last run teach their qualities | 2.94 | -9% | -0.02 (-0.17 to +0.14) |
+| Whole courses alone | 2.08 | -35% | not judged |
+| **Both** | **1.59** | **-51%** | -0.05 (-0.24 to +0.15) |
+
+The lesson fails alone and passes with whole courses (asked: a third less), so HAC and SUP are trained with both. Most of the gain comes from the whole courses. Averaged by laboratory instead of over the pooled numbers, both together bring -37% and whole courses alone -34%.
