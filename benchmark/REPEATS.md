@@ -48,7 +48,7 @@ If both ways pass, the one without new training is taken unless the other leaves
 | PacBio Sequel II | 82% | 2.05, 2.06 | +0.00 (0.00 to +0.01) |
 | PacBio Sequel II 20 kb | 76% | 1.30, 1.27 | not tested |
 | Nanopore HAC | 76% | 1.33, 1.34 | +0.00 (-0.03 to +0.03) |
-| Nanopore SUP | 82% | 1.87, 1.87 | running |
+| Nanopore SUP | 82% | 1.87, 1.87 | 0.00 (-0.01 to +0.01) |
 
 **Real lessons for the network** (three copies for PacBio Revio, with the repeats of its training people shown): gaps of 1.44, 1.60 and 1.26, and only 32% of the insertions continue the repeat. This fails. The training people have only 15 clear places of 20 and more letters, far too few for a network.
 
