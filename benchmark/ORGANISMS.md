@@ -57,3 +57,24 @@ Run with `benchmark/organisms.py`.
 - **Plants stay the hardest kind** (2.22), with or without the others.
 - **Human reads in the lessons do not help on human reads:** the model with all kinds, human cells of another laboratory among them, lies at 2.05, the one without them at 1.92. By seed they overlap. So the distance there comes from the laboratory or the library rather than from the DNA.
 
+
+## Result: Illumina NovaSeq 6000
+
+State: 30 December 2026. **Varied genomes make no difference: the first condition fails.** Distances are means of two seeds, smaller is better. The present model learned from human reads only.
+
+| Kind, never seen by the model | Runs | Former | Finished | Varied without it | Bacteria only | By run, varied minus former |
+|---|---:|---:|---:|---:|---:|---|
+| Bacteria | 9 | 0.95 | 0.96 | 0.91 | | -0.06, -0.01, -0.03, -0.00, -0.06, -0.03, -0.04, -0.06, -0.02 |
+| Archaea | 6 | 0.54 | 0.60 | 0.56 | 0.71 | +0.00, +0.10, +0.05, -0.31, +0.11, +0.21 |
+| Fungi | 4 | 0.51 | 0.52 | 0.55 | 0.77 | +0.14, +0.14, +0.10, -0.23 |
+| Protists and algae | 3 | 0.71 | 0.81 | 0.69 | 0.94 | -0.07, +0.03, -0.03 |
+| Small animals (one run, does not count) | 1 | 1.11 | 1.02 | 1.24 | 1.53 | +0.13 |
+
+1. **Unseen kinds, 22 runs: -0.00** (-0.05 to +0.04) against the former recipe, and -0.04 (-0.09 to +0.01) against the finished model. A classifier is right in 69.1% of cases instead of 69.2%.
+2. **Human reads:** 0.65 and 0.68 with all kinds, 0.68 and 0.68 before. The second condition holds.
+
+- **Bacteria gain a little in nine of nine runs,** archaea and fungi rather lose. Together that is nothing.
+- **Bacteria alone are a poor teacher.** That model is further away on every other kind and on human reads (0.82 and 0.85).
+- No run of plants could be used.
+
+**What follows by the rule:** the present NovaSeq 6000 model stays, and the other machines are left as they are. PacBio Sequel II, whose former model knew bacteria only, keeps its gain. Human reads already teach NovaSeq 6000 nearly all there is to know about other genomes, bacteria do not teach that to PacBio Sequel II.
