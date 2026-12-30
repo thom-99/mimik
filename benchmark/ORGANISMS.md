@@ -35,3 +35,25 @@ If only the first holds, both models are kept and the user decides. If the first
 **Added before any training:** human reads are an unseen kind for Sequel II. One validation run is at hand, so by the rule above it is reported and does not count. All models are also held against the finished ones, which for NovaSeq 6000 is older than the program.
 
 Run with `benchmark/organisms.py`.
+
+## Result: PacBio Sequel II
+
+**Varied genomes help, by both conditions.** Distances are means of three seeds, smaller is better.
+
+| Kind, never seen by the model | Runs | Former | Finished | Varied without it | By run, varied minus former |
+|---|---:|---:|---:|---:|---|
+| Archaea (one run, does not count) | 1 | 1.27 | 1.33 | **1.06** | -0.21 |
+| Fungi | 5 | 1.77 | 1.83 | **1.62** | -0.36, -0.04, -0.11, -0.24, +0.00 |
+| Protists and algae | 3 | 1.54 | 1.58 | **1.39** | +0.06, -0.03, -0.47 |
+| Plants | 2 | 2.46 | 2.48 | **2.22** | -0.28, -0.19 |
+| Small animals | 3 | 1.68 | 1.72 | **1.58** | -0.44, +0.04, +0.12 |
+| Human reads (one run, does not count) | 1 | 2.03 | about 2.1 | **1.92** | |
+
+1. **Unseen kinds, 13 runs: -0.15** (-0.24 to -0.05) against the former recipe, and -0.20 (-0.28 to -0.11) against the finished model. Each varied seed (1.65, 1.66, 1.65) is closer than each former one (1.83, 1.82, 1.75).
+2. **Bacteria, eight validation runs: +0.03** (1.24 for 1.20), within the 0.1 allowed. Six of the eight runs are a little further away, two are clearly closer.
+
+- **The gain is small.** A classifier is right in 87.2% of cases on unseen kinds instead of 88.6%, and in 80.8% instead of 79.9% on bacteria.
+- **Not every run gains.** Four of 13 are not closer: one alga, two animals, and one fungus that stays the same.
+- **Plants stay the hardest kind** (2.22), with or without the others.
+- **Human reads in the lessons do not help on human reads:** the model with all kinds, human cells of another laboratory among them, lies at 2.05, the one without them at 1.92. By seed they overlap. So the distance there comes from the laboratory or the library rather than from the DNA.
+
