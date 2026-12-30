@@ -45,6 +45,20 @@ State: 30 December 2026. Results named here are from development and not from a 
 
 **Known weak points:** long repeats, human reads of models that learned from microbes, and errors that recur at one place on NovaSeq X, which happen too seldom in Mimik's reads.
 
+## Ideas to test next
+
+None of this is built or proven. Each idea is kept only if it passes a rule that is written down before the test.
+
+- **Steadier training, first for nanopore SUP.** Copies of a model that are trained on the same data, and differ only in their random start, should be equally good. For PacBio they nearly are. For nanopore SUP their distances from real reads spread by 0.12 (0.03 to 0.04 for PacBio), so with three copies on each side a change below about 0.2 cannot be told from luck. The training now keeps the network as it is after its last step.
+  - *To test:* keep the average of the network over many of the last steps.
+  - *Expected gain:* small. A classifier may recognise SUP reads about 91% of the time instead of 92% (50% would be guessing). The main benefit is that later improvements can be told from luck.
+  - *Known so far:* letting each read come from one of three copies made reads slightly more real in all four comparisons, by 0.02 to 0.05.
+- **Qualities of nanopore SUP that jump less.** In nearly all copies the quality changes too much from one letter to the next, and the copies that do so most are the least real (correlation 0.88 over 18 copies). Whether this is the cause is not known.
+- **More nanopore data, not only more laboratories.** With real reads in place of a model, 19 laboratories represent others no better than 13. Whether a larger total amount of data helps has not been tested.
+- **Runs that were refused but might be rescued.** Of 577 runs that were checked, 275 were refused, none of them for its number of errors. For up to 76 the reason can be debated: the machine failed in a few cycles (38), which could be left out while the rest of the run is kept; there were too few reads or the genome was too large (23); or most reads ran into the adapter (15).
+- **Runs that now only judge.** Up to eight good runs of each model are held back to judge it. They could teach as well once a recipe is settled.
+- **Matching one laboratory.** Real nanopore laboratories differ from each other about as much as Mimik's reads differ from them, so no general model can match them all. `mimik train --start` already learns from a user's own reads. How many reads this takes, and how much it gains, should be measured.
+
 ## How real are the reads?
 
 Mimik was tested twice on sealed runs that nobody had looked at. A classifier learned to tell two real runs apart, and then had to do the same with a simulated run. The question is whether Mimik's reads lie further from a real run than another real run does.
