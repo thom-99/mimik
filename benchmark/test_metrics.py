@@ -152,18 +152,6 @@ class Controls(unittest.TestCase):
             self.assertEqual(acquire.acquire(True), [])
             process.assert_not_called()
 
-    def test_paired_block_interval(self):
-        from report import block_interval
-
-        a = {
-            "details": {
-                "blocks": {"c/0/aligned": 100, "c/1/aligned": 100, "c/0/error": 1, "c/1/error": 1}
-            }
-        }
-        b = {"details": {"blocks": {"c/0/aligned": 100, "c/1/aligned": 100}}}
-        self.assertEqual(block_interval(a, b), (2, [1, 1]))
-        self.assertEqual(block_interval(b, b), (2, [0, 0]))
-
     def test_short_insert_and_adapter(self):
         sam = self.root / "short.sam"
         reference = "AGATCGGAAGAGC"
@@ -208,24 +196,6 @@ class Controls(unittest.TestCase):
         )
         self.assertEqual(score["counts"]["known_skip"], 2)
         self.assertEqual(score["identity"], 1)
-
-    def test_variant_strata(self):
-        from sv import compare, stratify
-
-        score = compare([(100, -250, "1|1|0")], [(99, -249), (30, 99)])
-        groups = stratify(score, "ACGT" * 50)
-        self.assertEqual(groups["dosage/2"]["recall"], 1)
-        self.assertIsNone(groups["dosage/2"]["precision"])
-        self.assertEqual(groups["INS/50-99/repeat"]["fp"], 1)
-
-    def test_decisions_require_independent_support(self):
-        from report import classify
-
-        self.assertEqual(classify([1] * 6, [0.1] * 10, 0.1), "inconclusive")
-        self.assertEqual(classify([1] * 10, [0.1] * 10, None), "inconclusive")
-        for diff, label in [(-0.2, "win"), (0.2, "loss"), (0.01, "tie")]:
-            self.assertEqual(classify([diff] * 10, [0.3] * 10, 0.1), label)
-        self.assertEqual(classify([-1, 1] * 5, [0.1] * 10, 0.1), "inconclusive")
 
     def test_swapped_mate_files(self):
         paths = [self.root / str(i) for i in (2, 1)]
@@ -294,47 +264,6 @@ class Controls(unittest.TestCase):
         self.assertEqual(x["order_conflicts"],[])
         self.assertEqual(layout([a,b.replace("+","-")],3000)["order_conflicts"],["u"])
         self.assertEqual(layout([],3000)["aligned_identity"],None)
-
-    def test_order_statistics_and_power(self):
-        from report import bounds, classify, distance, sign_power
-        # With seven fair signs each extreme has probability 1/128.
-        self.assertEqual(bounds(list(range(7)),0.5,0.025),(0,6))
-        self.assertEqual(bounds(list(range(6)),0.5,0.025),(None,None))
-        self.assertAlmostEqual(sign_power(7,0.5),1/128)
-        self.assertAlmostEqual(sign_power(7,0.8),0.8**7)
-        self.assertEqual(classify([1]*7,[0.1]*10,0.1),"loss")
-        self.assertEqual(classify([1]*7,[0.1]*10,0.1,family=2),"inconclusive")
-        self.assertEqual(classify([0.1]*20,[0.1]*40,0.1),"inconclusive")
-        self.assertEqual(classify([0.0]*20,[],0.1),"inconclusive")
-        self.assertEqual(distance({1:2,3:2},{2:4}),1)
-        with self.assertRaises(ValueError):
-            classify([float("nan")]*8,[0.1]*8,0.1)
-
-    def test_spike_control(self):
-        import numpy as np
-        from spikes import recovery, thinning, calibration
-        expected={"a":1,"b":2,"c":3}
-        self.assertEqual(recovery(expected,{"a":3,"b":2,"c":1})["rho"],-1)
-        self.assertEqual(recovery(expected,{"a":1})["dropout"],2/3)
-        rows=thinning(expected,expected,np.random.default_rng(42),64)
-        self.assertAlmostEqual(rows[0]["expected_dropout_change"],(0.05+0.05**2+0.05**3)/3)
-        self.assertEqual(calibration([dict(method="x",mix=1,dilution=3,rep=i,rho=i/5,thinning=rows)
-                                      for i in range(1,5)])[0]["exploratory_margin"],0)
-
-    def test_matching_flowcell_and_sampling(self):
-        from r10 import select
-        from transfer import sample
-        from types import SimpleNamespace
-        ids=["a","b","c","d","e"]
-        selected,counts=select(dict.fromkeys(ids),dict.fromkeys(ids[1:]+["z"]),2)
-        self.assertEqual(counts,dict(hac_only=1,sup_only=1,shared=4,sampled=2))
-        self.assertEqual(selected,select(dict.fromkeys(reversed(ids)),dict.fromkeys(ids[1:]),2)[0])
-        rows=[SimpleNamespace(name=s) for s in ids]
-        total,tails,first,random=sample([rows,rows[:-1]],False,2)
-        self.assertEqual((total,tails,len(first)),(4,[1,0],2))
-        with self.assertRaisesRegex(ValueError,"orphan"):
-            sample([rows,rows[:-1]],True,2)
-        self.assertEqual([x.name for x,y in sample([rows,rows],True,2)[3]],["e","b"])
 
     def test_structural_variant_is_not_sequencing_error(self):
         import pickle
@@ -479,25 +408,6 @@ class Controls(unittest.TestCase):
         from acquire import starts
         self.assertEqual(starts(7613970, 16)[:2], [237936, 713809])
         self.assertEqual(starts(100, 4), [12, 37, 62, 87])
-
-    def test_isoform_truth(self):
-        from sirv import annotation, informative, recovery, spliced
-        gtf = ['c\tx\texon\t{}\t{}\t.\t{}\t.\tgene_id "{}"; transcript_id "{}";'.format(*v) for v in
-               [(1, 2, "+", "g", "a"), (5, 6, "+", "g", "a"), (6, 8, "-", "g", "b"), (9, 9, "+", "ERCC-1", "z")]]
-        models = annotation(gtf)
-        self.assertEqual(models["a"], ("c", "+", [(0, 2), (4, 6)]))
-        self.assertIn("ERCC-1", models)
-        self.assertEqual(spliced("AACCGGTTA", *models["a"][1:]), "AAGG")
-        self.assertEqual(spliced("AACCGGTTA", *models["b"][1:]), "AAC")
-        sites = informative(models)
-        self.assertNotIn(("c", 5), sites)
-        self.assertEqual((sites["c", 4], sites["c", 6]), ("+", "-"))
-        # Same total abundance with composition moved between isoforms.
-        same = recovery(dict(a=1, b=1), dict(a=5, b=5, other=90))
-        moved = recovery(dict(a=1, b=1), dict(a=9, b=1))
-        self.assertEqual((same["total_variation"], same["median_abs_log2"]), (0, 0))
-        self.assertAlmostEqual(moved["total_variation"], 0.4)
-        self.assertEqual(recovery(dict(a=1, b=1), dict(a=3))["zeros"], ["b"])
 
     def test_frozen_sources(self):
         import json,hashlib

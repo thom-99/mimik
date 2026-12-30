@@ -1,0 +1,2 @@
+# Mimik is the Rust program in src/. The Python in benchmark/ only tests it, so GitHub leaves it out of the languages.
+*.py linguist-detectable=false

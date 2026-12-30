@@ -57,7 +57,7 @@ python benchmark/many.py show                  # all results beside each other
 
 `final final`, `drawn final` and the HG001 panels refuse to start before `frozen write`. What a verdict is about is the default mode of `mimik dna`. The option `--vary-run` is only described.
 
-`hg002` writes a row to [hg002.tsv](hg002.tsv) or [lab.tsv](lab.tsv) each time. Panels ending in `-train` hold no HG002 and are not logged. Scripts in `research/` compare models and explain gaps. They read data written by `research/src`, a small exporter.
+`hg002` writes a row to [hg002.tsv](hg002.tsv) or [lab.tsv](lab.tsv) each time. Panels ending in `-train` hold no HG002 and are not logged. `research/src` holds a small exporter of what reads look like to the trainer, which `saturation.py` uses.
 
 ## Setup
 
@@ -73,45 +73,28 @@ pixi run --locked stress
 
 The Bioconda installer verifies and installs GenomeInfoDbData 1.2.11, skipped by default during Pixi installation. The two synthetic suites run offline after setup. Expect six and eight records respectively in their results.jsonl files. Outputs under data/ are local. A nonzero exit means the run is incomplete. Keep failed logs outside the globs used for reporting.
 
-## Full development run
+## Development run
 
 ```bash
 pixi install --locked -e competitors
-pixi install --locked -e additional
 pixi run --locked acquire
-pixi run --locked rsem-build
 git clone https://github.com/thom-99/insvert_demo.git data/insvert
 git -C data/insvert checkout --detach 5008c4cf064e287fde7c205e62e1998f367a1eff
 export INSVERT="$PWD/data/insvert"
 pixi run --locked sv
 pixi run --locked development
-pixi run --locked extra
-pixi run --locked matched
-pixi run --locked transfer
-pixi run --locked rna-control
-pixi run --locked survey
-pixi run --locked r10
-pixi run --locked spikes
-pixi run --locked sirv
-pixi run --locked sequel
 pixi run --locked illumina
 
 # Score any simulator against a panel. The command runs beside ../ref.fa
 pixi run --locked score novaseq-6000
 pixi run --locked score novaseq-6000 NAME r1.fq r2.fq -- COMMAND ...
-pixi run --locked scaling
-pixi run --locked report data/dev-* data/extra-* data/matched-* data/rna-* data/sv-* data/scale-* data/transfer-*
 ```
 
-An existing checkout of that revision can be supplied through INSVERT. The separate competitors environment isolates HTSlib versions. The RSEM build verifies the v1.3.3 archive and compiles only the simulator with assertions enabled. Keep the two environments and the inSVert checkout available. No further downloads are needed after setup and acquisition.
+An existing checkout of that revision can be supplied through INSVERT. The separate competitors environment isolates HTSlib versions.
 
 Acquisition checks SHA-256 on every training and development file. Human genomic JSON uses the uppercase DNA digest to exclude changing API timestamps. BAM digests refer to exact regional output from the locked samtools with program header insertion disabled. The original indexes belong to remote BAMs and stay in data/real/index. ENA prefixes have independent partial-file hashes. Rerun acquisition to reuse verified inputs. Move a corrupted file aside before retrying. Do not silently update a changed digest.
 
-### Reading outputs
-
-The first directory passed to report receives summary.md, comparisons.json, variants.json and routes.json. Each execution creates new suite directories. The report compresses native FASTQ once and reuses the result on subsequent calls. Run reporting on unchanged outputs. The expected development set contains 51 regional and transfer metric records, 36 caller evaluations, 16 resource trials and 36 FASTQ routes. Inspect per-sample metrics.json, expression.json, assembly.json, calls.json, source.json and individual command logs for denominators and exclusions. Paths in TSV timing rows correspond to sibling logs with the command on line one. The four values are elapsed, user and system seconds and peak KiB.
-
-To add a packaged competitor, register its command and ordered read filenames in competitors.py for the applicable mapper preset. Run in an isolated folder with the same reference, budget and seed. Supply FASTQ in original orientation, convert source BAM independently and retain its truth. Split interleaved pairs before scoring. The matched task exercises separate ART profiles through the same scorer. The placement control maps an independently supplied candidate with known truth. No candidate can alter scoring.
+**Scripts that are gone.** The first round of development also compared more simulators, RNA, spike-ins, PacBio CLR and speed at several sizes, and `research/` held small experiments behind single decisions. Their results are in [STATUS.md](STATUS.md). The scripts were taken out on 30 December 2026, as nothing uses them any more. They are in the history of the repository: `git checkout d98db89 -- research benchmark` brings them back.
 
 ## Inputs and denominators
 

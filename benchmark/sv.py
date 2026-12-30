@@ -3,7 +3,6 @@
 import gzip
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -132,30 +131,6 @@ def compare(truth, calls, tolerance=100):
         precision=tp / len(calls) if calls else None,
         recall=tp / len(truth) if truth else None,
     )
-
-
-def stratify(score, sequence):
-    """Classify each truth event and unmatched call at its reference breakpoint."""
-    table = {}
-    for p, n, gt, hit in score["events"] + [
-        (p, n, None, None) for p, n in score["false_positives"]
-    ]:
-        flanks = sequence[max(0, p - 10) : p + 10]
-        repeated = bool(re.search(r"([ACGT])\1{4,}|([ACGT]{2,4})\2{3,}", flanks))
-        size = "50-99" if abs(n) < 100 else "100-499" if abs(n) < 500 else "500+"
-        key = ("INS" if n > 0 else "DEL", size, "repeat" if repeated else "other")
-        status = "fp" if gt is None else "tp" if hit else "fn"
-        for label in ["/".join(key)] + (
-            ["dosage/" + str(gt.count("1"))] if gt and "|" in gt else []
-        ):
-            counts = table.setdefault(label, dict(tp=0, fp=0, fn=0))
-            counts[status] += 1
-    for label, counts in table.items():
-        tp = counts["tp"]
-        calls, truth = tp + counts["fp"], tp + counts["fn"]
-        counts["precision"] = tp / calls if calls and not label.startswith("dosage/") else None
-        counts["recall"] = tp / truth if truth else None
-    return table
 
 
 def call(folder, reference, sam, truth, regions=None):
