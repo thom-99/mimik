@@ -95,3 +95,32 @@ The rule above says to leave the other machines alone, as varied genomes made no
 2. on the validation runs of bacteria the model of all kinds is not further away by more than 0.1.
 
 At least four usable runs of at least two kinds are needed. With fewer, there is no verdict and the present model stays. Each of the five models is decided by itself.
+
+# Results for the models of bacteria only
+
+State: 30 December 2026.
+
+**`miseq` is replaced, by a very small gain. The four others get no verdict and stay.**
+
+| Usable runs | Archaea | Fungi | Protists | Plants | Small animals | Verdict |
+|---|---:|---:|---:|---:|---:|---|
+| `novaseq-x` | | 2 | 0 | 0 | 1 | none, three runs |
+| `novaseq-x-q9` | | 2 | 0 | 1 | 0 | none, three runs |
+| `nextseq-2000` | | 3 | 0 | | | none, three runs of one kind |
+| `nextseq-2000-q40` | | 0 | 0 | | | none |
+| `miseq` | 3 | 2 | 0 | | 0 | yes |
+
+The draw took every run of NovaSeq X and NextSeq 2000 that fits, apart from the sealed ones. Three more MiSeq runs (an archaeon, a fungus, an alga) are without fault but have 300 cycles instead of the usual 301. By the older rule for MiSeq (`many.usable`) they do not count.
+
+| MiSeq, distance, mean of two seeds | Runs | Former | Finished | Varied | By run, varied minus former |
+|---|---:|---:|---:|---:|---|
+| Archaea, never seen | 3 | 3.63 | 3.64 | **3.59** | +0.00, -0.06, -0.08 |
+| Fungi, never seen | 2 | 2.40 | 2.42 | **2.34** | -0.11, -0.00 |
+| Bacteria, known, all kinds taught | 8 | 2.54 | 2.55 | **2.49** | +0.00, +0.04, +0.00, -0.04, -0.29, -0.02, -0.06, -0.10 |
+
+1. **Unseen kinds, 5 runs: -0.05** (90% interval -0.09 to -0.00) against the former recipe, -0.06 (-0.11 to -0.01) against the finished model. Both varied seeds (3.11, 3.07) are closer than both former ones (3.15, 3.13).
+2. **Bacteria: -0.05,** so not worse.
+
+- **The gain is hardly visible.** A classifier is right in 98.6% of cases instead of 98.7% on unseen kinds, and in 96.1% instead of 96.4% on bacteria.
+- MiSeq runs differ far more from each other than any of these models do. Training on one's own run remains the way to imitate one.
+- The installed model learned from 45 runs instead of 40. It is seed 1, as with PacBio Sequel II, not the better of the two.

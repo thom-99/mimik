@@ -22,27 +22,25 @@ To imitate one run of your own, train on its reads. In the final test, 6 to 22 M
 
 ## Where the project stands
 
-State: 30 December 2026. Results named here are from development and not from a sealed test. What is under way is not yet part of the code and models in this repository.
-
-**Being done now**
-
-- **Varied genomes for the Illumina models of bacteria only** (NovaSeq X, NextSeq 2000 and MiSeq). Learning from animals, plants, fungi, protists and archaea as well helped PacBio Sequel II a little: a classifier recognised reads of organisms the model never saw 87.2% of the time instead of 88.6% (50% would be guessing). It made no difference on NovaSeq 6000, which had learned from people. A model is replaced only if it passes a rule written before the test.
+State: 30 December 2026. Results named here are from development and not from a sealed test.
 
 **Done**
 
+- **Varied genomes.** Most models had learned from bacteria or from human cells only. Learning from fungi, archaea and others as well makes reads of organisms that the model never saw a little more real on PacBio Sequel II (a classifier recognises them 87.2% of the time instead of 88.6%, 50% would be guessing), hardly on MiSeq (98.6% instead of 98.7%) and not on NovaSeq 6000. `sequel2-hifi` and `miseq` now learn from them. For NovaSeq X and NextSeq 2000 there are too few public runs to tell. [ORGANISMS.md](benchmark/ORGANISMS.md) has the numbers.
 - **Repeats of two letters, such as CACACACA.** Mimik got their length wrong far too seldom. A table of how often a repeat gains or loses whole units closes most of the gap in all four long-read models. Models that you train yourself do not have this table yet.
 - **PacBio models** follow the quality along a read better, and `sequel2-hifi` has learned from varied genomes.
 - **Nanopore SUP** has the table too, and its reads begin more like real ones. Six more laboratories were tried three times and gave no better model, so it still learns from 13. The [report](benchmark/NANOPORE.md) also tells why results of SUP vary so much from one training to the next.
 - **Nanopore HAC** did not get better with more data and is no longer offered.
 
-These four long-read models are newer than the sealed final test, so its results are those of the models before them.
+The four long-read models and `miseq` are newer than the sealed final test, so its results are those of the models before them.
 
 **Next**
 
-1. Finish the Illumina test and install the models that improve.
-2. Later: errors that recur at the same place on NovaSeq X, PacBio molecules that are poor throughout, a test with variant callers, and a full speed test.
+1. Errors that recur at the same place on NovaSeq X, which happen too seldom. They may be why Illumina reads are too easy for variant callers.
+2. PacBio molecules that make more errors than their quality tells, from one end to the other.
+3. A test with variant callers, a third sealed test and a full speed test.
 
-**Known weak points:** long repeats, human reads of models that learned from microbes, and errors that recur at one place on NovaSeq X, which happen too seldom in Mimik's reads.
+**Known weak points:** human reads of models that learned from microbes, and errors that recur at one place on NovaSeq X, which happen too seldom in Mimik's reads.
 
 ## Ideas to test next
 
@@ -62,7 +60,7 @@ None of this is built or proven. Each idea is kept only if it passes a rule that
 
 Mimik was tested twice on sealed runs that nobody had looked at. A classifier learned to tell two real runs apart, and then had to do the same with a simulated run. The question is whether Mimik's reads lie further from a real run than another real run does.
 
-**Eight of the ten models passed: their reads are as close to a real run as another real run is.** The numbers are distances to a real run, smaller is better. [FINAL-2.md](benchmark/FINAL-2.md) has every number, good and bad.
+**Eight of the ten models passed, five of them in the version of today: their reads are as close to a real run as another real run is.** The numbers are distances to a real run, smaller is better. [FINAL-2.md](benchmark/FINAL-2.md) has every number, good and bad.
 
 | Model | Between two real runs | Mimik | Verdict |
 |---|---:|---:|---|
@@ -77,7 +75,7 @@ Mimik was tested twice on sealed runs that nobody had looked at. A classifier le
 | `ont-r10-sup`, the model before the present one | 1.48 | 2.06 | none, only three runs could be used. The weakest of these |
 | `sequel2-hifi-20kb` | | | none, too few runs |
 
-- **`ont-r10-sup` was replaced after the test.** The present model learned from 13 laboratories instead of 4. On eight others it is 0.1 to 0.2 closer to real reads, and on human reads as close as before. It was not tested on sealed runs. [NANOPORE.md](benchmark/NANOPORE.md) has the numbers.
+- **Five models were replaced after the test** and not tested on sealed runs since: the four long-read models and `miseq`. In development each came closer to real reads than the one before, `miseq` and `ont-r10-sup` by little. `ont-r10-sup` learned from 13 laboratories instead of 4. [STAIRCASE.md](benchmark/STAIRCASE.md), [REPEATS.md](benchmark/REPEATS.md), [NANOPORE.md](benchmark/NANOPORE.md) and [ORGANISMS.md](benchmark/ORGANISMS.md) have the numbers.
 - **Nanopore HAC is no longer offered.** A classifier recognised its reads 96% of the time on other laboratories (50% would be guessing), and training twice with more laboratories did not help: real HAC runs of two laboratories differ more than those of most platforms, and only five laboratories with usable public runs were found. [NANOPORE.md](benchmark/NANOPORE.md) has the numbers. You can still train on your own HAC reads.
 - **HiSeq 2500 is no longer offered.** Its model passed as well (2.61, two real runs 3.74), but few laboratories still use the machine. The reports keep its results. You can still train on your own HiSeq reads.
 - **Runs of a platform differ a lot**, most of all on MiSeq. A model of many laboratories writes their average, which lies closer to most runs than they do to each other. It is not a copy of any one of them. For that, train on the run.

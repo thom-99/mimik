@@ -2,9 +2,9 @@
   "miseq": {
     "instrument": "MiSeq",
     "chemistry": "2 x 301, any kit",
-    "reads_from": "40 runs of microbes, each from another study and held against the genome of its own sample: SRR23726382, SRR13557749, SRR20632767, SRR13447461, SRR28978120, SRR3151820, SRR3703042, SRR5168322, SRR8581243, SRR11443977, SRR7309770, SRR11931228, SRR3185098, SRR19513210, SRR3204496, SRR8074896, SRR14229269, SRR7706402, SRR18432419, SRR39248546, SRR10145031, SRR2972861, SRR12566372, SRR5410551, SRR15367573, SRR10439325, SRR8238186, SRR13857245, SRR13148980, SRR35048185, SRR39355863, SRR6337986, SRR26106134, SRR14750047, SRR13721298, SRR9076754, SRR8927018, SRR8592698, SRR6745653, SRR5264635",
+    "reads_from": "40 runs of bacteria, three of archaea and two of fungi, each from another study and held against the genome of its own sample: SRR23726382, SRR13557749, SRR20632767, SRR13447461, SRR28978120, SRR3151820, SRR3703042, SRR5168322, SRR8581243, SRR11443977, SRR7309770, SRR11931228, SRR3185098, SRR19513210, SRR3204496, SRR8074896, SRR14229269, SRR7706402, SRR18432419, SRR39248546, SRR10145031, SRR2972861, SRR12566372, SRR5410551, SRR15367573, SRR10439325, SRR8238186, SRR13857245, SRR13148980, SRR35048185, SRR39355863, SRR6337986, SRR26106134, SRR14750047, SRR13721298, SRR9076754, SRR8927018, SRR8592698, SRR6745653, SRR5264635, SRR18885318, SRR21765252, SRR17713754, SRR4417032, SRR9972916",
     "licence": "public in the Sequence Read Archive",
-    "limits": "MiSeq runs differ a lot in errors, qualities and fragment lengths. The model writes their average, --vary-run a run of its own. Learned from microbes only."
+    "limits": "MiSeq runs differ a lot in errors, qualities and fragment lengths. The model writes their average, --vary-run a run of its own. Learned from microbes only. Not tested on sealed runs: the test of 29 December 2026 judged the model of the 40 runs of bacteria."
   },
   "nextseq-2000": {
     "instrument": "NextSeq 2000",
