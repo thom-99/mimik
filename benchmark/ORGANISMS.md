@@ -78,3 +78,20 @@ State: 30 December 2026. **Varied genomes make no difference: the first conditio
 - No run of plants could be used.
 
 **What follows by the rule:** the present NovaSeq 6000 model stays, and the other machines are left as they are. PacBio Sequel II, whose former model knew bacteria only, keeps its gain. Human reads already teach NovaSeq 6000 nearly all there is to know about other genomes, bacteria do not teach that to PacBio Sequel II.
+
+# The models that learned from bacteria only
+
+State: 30 December 2026, approved by the owner of the project. **Everything down to "Results" was written before any run was drawn.**
+
+The rule above says to leave the other machines alone, as varied genomes made no difference on NovaSeq 6000. But that model had learned from human reads. The model of bacteria only that was trained beside it was clearly further from archaea, fungi and protists. That may come from its fewer laboratories, but it is the case of these five models: `novaseq-x` and `novaseq-x-q9`, `nextseq-2000` and `nextseq-2000-q40`, `miseq`. So they are tested as well, in this order.
+
+- **Runs:** the same draw as above of archaea, fungi, protists with algae, plants and small animals. Two fifths of each kind are sealed. Downloads end at about 25 GB in all. If they reach that before all open runs were tried, the order of the draw decides what is left out.
+- **Which model a run belongs to** shows only when it is read, as NovaSeq X and NextSeq 2000 each come with two sets of quality values.
+- **Models:** the former recipe, trained again with the present program, and the varied ones, each without the kind that it is judged on. Two seeds each, as for NovaSeq 6000. No human reads take part.
+
+**A varied model replaces the present one if**
+
+1. over all runs of kinds other than bacteria, "varied without X" is closer than the former recipe on average, with the 90% interval below zero, and closer than the finished model on average, and
+2. on the validation runs of bacteria the model of all kinds is not further away by more than 0.1.
+
+At least four usable runs of at least two kinds are needed. With fewer, there is no verdict and the present model stays. Each of the five models is decided by itself.
