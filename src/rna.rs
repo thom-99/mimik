@@ -6,6 +6,7 @@ use crate::fasta::{self, complement, gc_percent, Contig};
 use crate::illumina::cuts;
 use crate::problem::Problem;
 use crate::rng::Rng;
+use crate::uneven::{mix, normal};
 use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -255,8 +256,12 @@ fn abundance(path: &Path, names: &HashMap<String, usize>, n: usize, transcripts:
 pub const PARTS: usize = 20;
 /// Transcripts up to these lengths behave alike, and all longer ones.
 pub const SIZES: [usize; 4] = [1000, 2000, 4000, 8000];
-/// No fragment is this many times as frequent as the usual one.
-const TOP: f64 = 16.0;
+/// Neither letters and GC nor lumps make a fragment this many times as frequent as the usual one.
+const TOP: f64 = 8.0;
+/// Stretches that share a lump are about this long, first around the ends of fragments and then around their middle.
+const LUMPS: [usize; 2] = [50, 800];
+/// Letters that give a stretch its lump.
+const WORD: usize = 12;
 
 /// How the laboratory turns transcripts into fragments.
 #[derive(Serialize, Deserialize, Clone)]
@@ -269,6 +274,23 @@ pub struct Library {
     pub ends: [Vec<f32>; 2],
     /// Where fragments start along the transcript, [size of the transcript][part].
     pub places: Vec<f32>,
+    /// Spread of what is left, around the ends of fragments and along the transcript, see `lump`.
+    pub lumps: [f32; 2],
+}
+
+/// Some stretches of a transcript give more fragments than others for reasons that are not known. A standard normal value
+/// stands in for them. It follows from the letters alone, so that transcripts with the same exon agree there.
+fn lump(seq: &[u8], at: usize, long: usize, salt: u64) -> f64 {
+    let from = at.saturating_sub(long / 2);
+    let piece = &seq[from..(at + long / 2 + WORD).min(seq.len())];
+    let (mut word, mut least) = (0u64, u64::MAX);
+    for (i, &b) in piece.iter().enumerate() {
+        word = (word << 2 | fasta::code(b) as u64 & 3) & ((1 << (2 * WORD)) - 1);
+        if i + 1 >= WORD {
+            least = least.min(mix(word ^ salt << 32))
+        }
+    }
+    normal(least, salt)
 }
 
 /// The usual library, and those of single runs.
@@ -359,7 +381,15 @@ impl<'a> Rna<'a> {
             let weight = cuts::weight(&l.ends[0], seq, start, true)
                 * cuts::weight(&l.ends[1], seq, start + size, false)
                 * l.gc[gc_percent(&seq[start..start + size]).unwrap_or(50)] as f64;
-            if rng.unit() * TOP < weight {
+            if rng.unit() * TOP >= weight {
+                continue;
+            }
+            // Slower, so it is asked last.
+            let [ends, along] = l.lumps.map(|x| x as f64);
+            let lumps = ends * (lump(seq, start, LUMPS[0], 1) + lump(seq, start + size, LUMPS[0], 2)) - ends * ends
+                + along * lump(seq, start + size / 2, LUMPS[1], 3)
+                - along * along / 2.0;
+            if rng.unit() * TOP < lumps.exp() {
                 break;
             }
         }
@@ -382,6 +412,122 @@ impl<'a> Rna<'a> {
                 write!(out, "{}{}-{b}", if i > 0 { "," } else { "" }, a + 1).unwrap()
             }
             write!(out, " gstrand={}", sign(plus == o.plus)).unwrap()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn even(insert: std::ops::Range<usize>) -> Library {
+        let mut w = vec![0.0; insert.end];
+        w[insert].fill(1.0);
+        Library {
+            insert: w,
+            gc: vec![1.0; 101],
+            ends: std::array::from_fn(|_| vec![1.0; 4 * cuts::AROUND]),
+            places: vec![1.0; PARTS * (SIZES.len() + 1)],
+            lumps: [0.0; 2],
+        }
+    }
+
+    fn some(sizes: &[usize], tpm: &[f64]) -> Transcripts {
+        let mut rng = Rng::new(9, 0);
+        let mut seq = |n: usize| (0..n).map(|_| b"ACGT"[rng.below(4)]).collect::<Vec<u8>>();
+        let contigs = sizes.iter().enumerate().map(|(i, &n)| Contig::new(format!("t{i}"), seq(n))).collect();
+        Transcripts { contigs, lengths: sizes.to_vec(), tpm: tpm.to_vec(), genes: Vec::new(), origins: Vec::new() }
+    }
+
+    #[test]
+    fn transcripts_give_fragments_by_abundance_and_length() {
+        // Fragments of 100 or 101 bases. The first two offer as many of them in all, the third none, and the last is not there.
+        let t = some(&[1099, 2098, 60, 5000], &[200.0, 100.0, 50.0, 0.0]);
+        let rna = Rna::new(&t, even(100..102), Strand::Unstranded).unwrap();
+        assert_eq!(rna.left_out(), (1, 50.0 / 350.0));
+        let (mut rng, mut seen, mut forward, mut starts) = (Rng::new(1, 1), [0f64; 4], 0, [0; 4]);
+        const N: usize = 40_000;
+        for _ in 0..N {
+            let (place, start, size, plus) = rna.fragment(&mut rng);
+            assert!((100..102).contains(&size) && start + size <= place.contig.seq.len());
+            seen[place.key as usize] += 1.0;
+            forward += plus as usize;
+            if place.key == 1 {
+                starts[start * 4 / (2098 - size + 1)] += 1
+            }
+        }
+        // 999.5 and 1998.5 starts on average for each molecule.
+        let share = 200.0 * 999.5 / (200.0 * 999.5 + 100.0 * 1998.5);
+        assert!((seen[0] / N as f64 - share).abs() < 0.01 && seen[2] + seen[3] == 0.0, "{seen:?}");
+        assert!((forward as f64 / N as f64 - 0.5).abs() < 0.01);
+        assert!(starts.iter().all(|&n| (n as f64 * 4.0 / seen[1] - 1.0).abs() < 0.05), "{starts:?}");
+    }
+
+    #[test]
+    fn habits_of_the_library_show_in_the_fragments() {
+        let t = some(&[1500; 40], &[1.0; 40]);
+        let mut library = even(200..201);
+        // Twice as many start with G, thrice as many in the last part, and lumps are wide.
+        library.ends[0][4 * 8..4 * 9].copy_from_slice(&[0.8, 0.8, 1.6, 0.8]);
+        library.places[PARTS..2 * PARTS].copy_from_slice(&[[1.0; PARTS - 1].as_slice(), &[3.0]].concat());
+        let spread = |library: Library| {
+            let rna = Rna::new(&t, library, Strand::Reverse).unwrap();
+            let (mut rng, mut g, mut last, mut windows) = (Rng::new(2, 1), 0.0, 0.0, vec![0f64; 40 * 13]);
+            for _ in 0..100_000 {
+                let (place, start, _, plus) = rna.fragment(&mut rng);
+                assert!(!plus);
+                g += (place.contig.seq[start] == b'G') as u32 as f64;
+                last += (start * PARTS / 1301 == PARTS - 1) as u32 as f64;
+                windows[place.key as usize * 13 + (start / 100).min(12)] += 1.0
+            }
+            let mean = windows.iter().sum::<f64>() / windows.len() as f64;
+            let variance = windows.iter().map(|x| (x / mean - 1.0).powi(2)).sum::<f64>() / windows.len() as f64;
+            (g / 1e5, last / 1e5, variance)
+        };
+        let (g, last, narrow) = spread(library.clone());
+        assert!((g - 0.4).abs() < 0.03 && (last - 3.0 / 22.0).abs() < 0.02, "{g} {last}");
+        library.lumps = [0.6, 0.0];
+        let wide = spread(library).2;
+        assert!(wide > 2.0 * narrow, "{narrow} {wide}");
+    }
+
+    #[test]
+    fn lumps_belong_to_the_letters_and_not_to_the_transcript() {
+        let t = some(&[3000, 200], &[1.0; 2]);
+        let (a, b) = (&t.contigs[0].seq, &t.contigs[1].seq);
+        // The same exon behind another one.
+        let other = [&b[..], &a[1000..2000]].concat();
+        for at in (100..900).step_by(37) {
+            assert_eq!(lump(a, 1000 + at, 50, 1), lump(&other, 200 + at, 50, 1))
+        }
+        let all: Vec<f64> = (0..a.len()).step_by(60).map(|at| lump(a, at, 50, 1)).collect();
+        let mean = all.iter().sum::<f64>() / all.len() as f64;
+        let variance = all.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / all.len() as f64;
+        assert!(mean.abs() < 0.4 && (0.5..1.6).contains(&variance), "{mean} {variance}");
+    }
+
+    #[test]
+    fn transcripts_find_their_place_in_the_genome() {
+        let o = |plus| Origin { contig: "c".into(), plus, exons: vec![(99, 199), (899, 999), (2000, 2010)] };
+        // The example of the design, and the same on the other strand.
+        assert_eq!(o(true).places(50, 150), [(149, 199), (899, 949)]);
+        assert_eq!(o(true).places(0, 210), [(99, 199), (899, 999), (2000, 2010)]);
+        assert_eq!(o(false).places(0, 5), [(2005, 2010)]);
+        assert_eq!(o(false).places(5, 115), [(194, 199), (899, 999), (2000, 2005)]);
+        assert_eq!(o(true).places(100, 200), [(899, 999)]);
+    }
+
+    #[test]
+    fn built_in_libraries_are_sound() {
+        for run in [None].into_iter().chain((0..40).map(Some)) {
+            let l = Library::new(run);
+            assert!(
+                l.gc.len() == 101
+                    && l.places.len() == PARTS * (SIZES.len() + 1)
+                    && l.ends.iter().all(|e| e.len() == 4 * cuts::AROUND)
+            );
+            let all = l.insert.iter().chain(&l.gc).chain(&l.places).chain(l.ends.iter().flatten()).chain(&l.lumps);
+            assert!(all.clone().all(|x| (0.0..1e6).contains(x)) && l.insert[0] == 0.0 && l.offers(300) > 0.0);
         }
     }
 }

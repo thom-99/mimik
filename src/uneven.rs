@@ -195,13 +195,15 @@ pub fn name(contig: &str) -> u64 {
     contig.bytes().fold(0xCBF2_9CE4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01B3))
 }
 
+#[inline]
+pub fn mix(x: u64) -> u64 {
+    let z = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
 /// Standard normal value of a place.
-fn normal(contig: u64, place: u64) -> f64 {
-    let mix = |x: u64| {
-        let z = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        let z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    };
+pub fn normal(contig: u64, place: u64) -> f64 {
     let a = mix(contig.wrapping_add(place.wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_add(0x9E37_79B9_7F4A_7C15));
     let unit = |x: u64| (x >> 11) as f64 / (1u64 << 53) as f64;
     (-2.0 * (1.0 - unit(a)).ln()).sqrt() * (std::f64::consts::TAU * unit(mix(a.wrapping_add(1)))).cos()

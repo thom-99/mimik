@@ -1110,3 +1110,168 @@ fn every_seed_can_be_a_run_of_its_own() {
     let info = |model: &str| String::from_utf8_lossy(&mimik(&d, &format!("models --info {model}")).stdout).into_owned();
     assert!(info("runs.mimik").contains("5 known") && info("few.mimik").contains("average run only"));
 }
+
+/// Transcripts of two genes on a genome of two sequences, as FASTA and as GTF, and what they express.
+fn transcriptome(d: &Dir) -> [Vec<u8>; 4] {
+    let (one, two) = (genome(9_000, 21), genome(6_000, 22));
+    fs::write(d.at("g.fa"), [b">one\n", &one[..], b"\n>two x\n", &two, b"\n"].concat()).unwrap();
+    let on = |seq: &[u8], exons: &[(usize, usize)]| exons.iter().flat_map(|&(a, b)| seq[a - 1..b].to_vec()).collect::<Vec<u8>>();
+    let exons: [(&str, char, &[(usize, usize)]); 4] = [
+        ("one", '+', &[(101, 400), (1001, 1050), (3001, 3900)]),
+        ("one", '+', &[(101, 400), (3001, 3900)]),
+        ("two", '-', &[(501, 1500), (2001, 2700)]),
+        ("two", '-', &[(5001, 5020)]),
+    ];
+    let mut gtf = String::from("#!made for a test\n");
+    let out = std::array::from_fn(|i| {
+        let (name, strand, list) = exons[i];
+        let about = format!("gene_id \"g{}\"; transcript_id \"t{i}\"; transcript_version \"3\";", i / 2);
+        // Exons of the other strand come in the order of the transcript, as Ensembl writes them.
+        let mut lines: Vec<String> =
+            list.iter().map(|(a, b)| format!("{name}\tx\texon\t{a}\t{b}\t.\t{strand}\t.\t{about}\n")).collect();
+        if strand == '-' {
+            lines.reverse()
+        }
+        gtf += &format!(
+            "{name}\tx\ttranscript\t{}\t{}\t.\t{strand}\t.\t{about}\n{}",
+            list[0].0,
+            list[list.len() - 1].1,
+            lines.concat()
+        );
+        let seq = on(if name == "one" { &one } else { &two }, list);
+        if strand == '+' {
+            seq
+        } else {
+            turned(&seq)
+        }
+    });
+    fs::write(d.at("g.gtf"), gtf).unwrap();
+    let text: Vec<u8> = out.iter().enumerate().flat_map(|(i, s)| [format!(">t{i}\n").as_bytes(), s, b"\n"].concat()).collect();
+    fs::write(d.at("t.fa"), text).unwrap();
+    fs::write(
+        d.at("quant.sf"),
+        "Name\tLength\tEffectiveLength\tTPM\tNumReads\nt0\t1\t1\t600000\t1\nt2.3\t1\t1\t300000\t1\nt3\t1\t1\t100000\t1\n",
+    )
+    .unwrap();
+    fs::write(d.at("own.tsv"), "transcript_id\tnote\ttpm\nt2\tx\t30\nt0\ty\t60\nt3\t\t10\n").unwrap();
+    out
+}
+
+#[test]
+fn both_routes_give_the_same_rna_reads_with_their_true_origin() {
+    let d = Dir::new("rna");
+    let transcripts = transcriptome(&d);
+    save(&d, "m.mimik", perfect(vec![80], 200..300));
+    let genomic = "--reference g.fa --annotation g.gtf --expression quant.sf --reads 3k";
+    for (name, args) in [
+        ("listed", "--transcriptome t.fa --expression own.tsv --reads 3000 --threads 1".into()),
+        ("placed", format!("{genomic} --threads 3")),
+        ("along", format!("{genomic} --strand forward")),
+        ("either", format!("{genomic} --strand unstranded")),
+        ("single", format!("{genomic} --ends single")),
+        ("copied", format!("{genomic} --copies 0.3")),
+    ] {
+        let o = mimik(&d, &format!("rna {args} --model m.mimik --seed 7 --output {name}"));
+        assert!(o.status.success(), "{}", said(&o));
+    }
+    let read = |name: &str| unzip(&d.at(&format!("{name}.fastq.gz"))).lines().map(String::from).collect::<Vec<_>>();
+    let fasta = unzipped_fasta(&d.at("g.fa"));
+    for r in ["R1", "R2"] {
+        let (listed, placed) = (read(&format!("listed_{r}")), read(&format!("placed_{r}")));
+        assert_eq!(placed.len(), 12_000);
+        for (a, b) in listed.chunks(4).zip(placed.chunks(4)) {
+            assert!(b[0].starts_with(&a[0]) && a[1..] == b[1..], "{} {}", a[0], b[0]);
+        }
+    }
+    assert!(read("single") == read("placed_R1"));
+    let mut spliced = 0;
+    for (name, wanted) in
+        [("placed_R1", "-"), ("placed_R2", "+"), ("along_R1", "+"), ("along_R2", "-"), ("either_R1", ""), ("copied_R1", "-")]
+    {
+        let mut strands = [0; 2];
+        for x in read(name).chunks(4) {
+            let part = |key: &str| x[0].split(' ').find_map(|w| w.strip_prefix(key)?.strip_prefix('=')).unwrap();
+            let (id, span) = part("tx").split_once(':').unwrap();
+            let (a, b) = span.split_once('-').unwrap();
+            let plain = &transcripts[id[1..].parse::<usize>().unwrap()][a.parse::<usize>().unwrap() - 1..b.parse().unwrap()];
+            let plus = part("strand") == "+";
+            strands[plus as usize] += 1;
+            assert!(wanted.is_empty() || part("strand") == wanted);
+            let real = if plus { plain.to_vec() } else { turned(plain) };
+            assert!(x[1].as_bytes().starts_with(&real), "{}", x[0]);
+            let (contig, places) = part("genomic").split_once(':').unwrap();
+            let there: Vec<u8> = places
+                .split(',')
+                .flat_map(|p| {
+                    let (a, b) = p.split_once('-').unwrap();
+                    fasta[contig][a.parse::<usize>().unwrap() - 1..b.parse().unwrap()].to_vec()
+                })
+                .collect();
+            spliced += places.contains(',') as usize;
+            assert_eq!(real, if part("gstrand") == "+" { there } else { turned(&there) }, "{}", x[0]);
+        }
+        if wanted.is_empty() {
+            assert!(strands.iter().all(|&n| (1350..1650).contains(&n)), "{strands:?}")
+        }
+    }
+    assert!(spliced > 500);
+    // The table tells how many pairs every transcript gave. The one of 20 bases gives none.
+    let table = fs::read_to_string(d.at("placed.counts.tsv")).unwrap();
+    let rows: Vec<Vec<&str>> = table.lines().map(|l| l.split('\t').collect()).collect();
+    assert_eq!(rows[0], ["transcript_id", "gene_id", "length", "tpm", "count"]);
+    let named = |id: &str| read("placed_R1").iter().filter(|l| l.contains(&format!(" tx={id}:"))).count().to_string();
+    assert_eq!(rows[1], ["t0", "g0", "1250", "600000", &named("t0")]);
+    assert_eq!(rows[2], ["t1", "g0", "1200", "0", "0"]);
+    assert_eq!(rows[3], ["t2", "g1", "1700", "300000", &named("t2")]);
+    assert_eq!(rows[4], ["t3", "g1", "20", "100000", "0"]);
+    assert!(read("copied_R1").iter().filter(|l| l.contains(" copy=read_")).count().abs_diff(900) < 120);
+}
+
+fn unzipped_fasta(path: &Path) -> std::collections::HashMap<String, Vec<u8>> {
+    mimik::fasta::read(path).unwrap().into_iter().map(|c| (c.name, c.seq)).collect()
+}
+
+#[test]
+fn rna_inputs_that_do_not_fit_are_refused() {
+    let d = Dir::new("rna-wrong");
+    transcriptome(&d);
+    save(&d, "m.mimik", perfect(vec![80], 200..300));
+    let write = |name: &str, text: &str| fs::write(d.at(name), text).unwrap();
+    write("genes.tsv", "gene_id\ttranscript_id(s)\tTPM\ng\tt0\t1\n");
+    write("unknown.tsv", "target_id\ttpm\nt0\t5\nt9\t5\nt8\t0\n");
+    write("twice.tsv", "transcript_id\ttpm\nt0\t5\nt0\t5\n");
+    write("negative.tsv", "transcript_id\ttpm\nt0\t-5\n");
+    write("zero.tsv", "transcript_id\ttpm\nt0\t0\n");
+    write("short.tsv", "transcript_id\ttpm\nt3\t7\n");
+    write("far.gtf", "one\tx\texon\t8001\t9500\t.\t+\t.\ttranscript_id \"t0\";\n");
+    write("other.gtf", "chr1\tx\texon\t1\t500\t.\t+\t.\ttranscript_id \"t0\";\n");
+    write(
+        "split.gtf",
+        "one\tx\texon\t1\t500\t.\t+\t.\ttranscript_id \"t0\";\ntwo\tx\texon\t1\t500\t.\t+\t.\ttranscript_id \"t0\";\n",
+    );
+    write("genes.gff3", "one\tx\texon\t1\t500\t.\t+\t.\tID=e1;Parent=t0\n");
+    write("t0.tsv", "transcript_id\ttpm\nt0\t5\n");
+    let listed = |table: &str| format!("--transcriptome t.fa --expression {table} --reads 10");
+    let placed = |gtf: &str| format!("--reference g.fa --annotation {gtf} --expression t0.tsv --reads 10");
+    for (args, message) in [
+        (listed("genes.tsv"), "it holds genes and not transcripts"),
+        (listed("unknown.tsv"), "1 of the expression table, such as t9"),
+        (listed("twice.tsv"), "t0 occurs twice"),
+        (listed("negative.tsv"), "the TPM of t0 is '-5'"),
+        (listed("zero.tsv"), "No transcript is expressed"),
+        (listed("short.tsv"), "The expressed transcripts are too short"),
+        (listed("missing.tsv"), "Cannot open the expression table"),
+        (placed("far.gtf"), "one has 9000 bases, but an exon ends at 9500"),
+        (placed("other.gtf"), "it has no sequence chr1, but for example one"),
+        (placed("split.gtf"), "the exons of t0 lie on different sequences or strands"),
+        (placed("genes.gff3"), "GFF3 files cannot be used"),
+        ("--expression t0.tsv --reads 10".into(), "--transcriptome"),
+        (listed("t0.tsv") + " --annotation g.gtf", "cannot be used with"),
+        ("--reference g.fa --expression t0.tsv --reads 10".into(), "--annotation"),
+        ("--transcriptome t.fa --expression t0.tsv --reads 1.5".into(), "use a whole number"),
+    ] {
+        let o = mimik(&d, &format!("rna {args} --model m.mimik --output x"));
+        assert!(!o.status.success() && said(&o).contains(message), "{args}: {}", said(&o));
+        assert!(!d.names().iter().any(|n| n.starts_with("x")), "{:?}", d.names());
+    }
+}
