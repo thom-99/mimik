@@ -22,6 +22,7 @@ Each one explains its commands at the top of the file.
 | `contexts.py`, `persistence.py` | Where in the genome, and along a molecule, reads go wrong |
 | `repeats.py`, `copies.py` | Tables of single models: repeats of two letters, molecules read twice |
 | `character.py`, `label.py` | Write into a model how its training runs differ, and where it comes from |
+| `rna.py` | Learns from public RNA-Seq runs how a library is made, and tests `mimik rna` on others |
 | `calling.py`, `behaviour.py` | Do variant callers make the same mistakes on simulated as on real reads? |
 | `speed.py` | Time, memory and disk of Mimik, ART and CycSim on the same work |
 | `measure.py` | Runs a program, notes what it costs, and checks that it wrote the amount asked for |
@@ -57,6 +58,7 @@ Both need GNU time and data that Git does not hold. [calling.json](records/calli
 | [ALLELES](reports/ALLELES.md) | Variation of the organism, or errors of the machine? |
 | [REGIONS](reports/REGIONS.md), [REPEATS](reports/REPEATS.md), [TRAPS](reports/TRAPS.md) | Where in the genome are reads wrong, and what was done about it? |
 | [STAIRCASE](reports/STAIRCASE.md), [PERSISTENCE](reports/PERSISTENCE.md) | How do quality and errors change along a long read? |
+| [RNA](reports/RNA.md) | Are RNA-Seq reads as close to a real run as another real run is? |
 | [STATUS](reports/STATUS.md) | Notes of the development until 29 December 2026 |
 
 ## Checking the classifier

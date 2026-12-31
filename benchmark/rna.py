@@ -162,11 +162,11 @@ def habits(folder, shares):
 
 
 def left(data, ends, gc, profile, sizes):
-    """Spread of the counts of windows beyond chance and beyond these habits. Every transcript gives 200 fragments, so none decides alone."""
+    """Spread of the counts of windows beyond chance and beyond these habits, in the typical transcript. A few extreme ones would decide a mean."""
     n = np.bincount(data.places[:, 0], minlength=len(data.size))
-    rich = data.rng.permutation(np.flatnonzero((n >= 200) & (data.size >= 1000) & (data.size <= 8000)))[:300]
+    rich = data.rng.permutation(np.flatnonzero((n >= 200) & (data.size >= 1000) & (data.size <= 8000)))[:400]
     some = data.capped(data.places[np.isin(data.places[:, 0], rich)], 200)
-    more, all_ = np.zeros(len(WINDOWS)), np.zeros(len(WINDOWS))
+    rest = [[] for _ in WINDOWS]
     for i in rich:
         x = some[some[:, 0] == i]
         top = int(data.size[i] - np.percentile(x[:, 2], 75))
@@ -180,9 +180,8 @@ def left(data, ends, gc, profile, sizes):
         for j, window in enumerate(WINDOWS):
             if top >= 4 * window:
                 a, b = (v[: top // window * window].reshape(-1, window).sum(1) for v in (seen, want))
-                more[j] += ((a - b) ** 2 - a).sum()
-                all_[j] += (b**2).sum()
-    return (more / np.maximum(all_, 1e-9)).round(3).tolist()
+                rest[j].append(((a - b) ** 2 - a).sum() / (b**2).sum())
+    return [round(float(np.median(x)), 3) if x else 0.0 for x in rest]
 
 
 def rounded(x):
@@ -199,10 +198,10 @@ def smoothed(insert):
 
 
 def lumps(rest):
-    """Spreads that leave this unevenness in windows of 50 and 400 bases. Eight simulations of teaching runs with known spreads left
-    0.15 + 0.42 fine and 0.025 + 0.12 fine + 0.21 wide, in variances. The first numbers come from the measure itself."""
-    fine = max(0, rest[1] - 0.15) / 0.42
-    wide = max(0, rest[4] - 0.025 - 0.12 * fine) / 0.21
+    """Spreads that leave this unevenness in windows of 50 and 400 bases. Fourteen simulations of teaching runs with known spreads left
+    0.052 + 0.464 fine (within 16%) and 0.063 fine + 0.468 wide (within 37%), in variances. The first number comes from the measure itself."""
+    fine = max(0, rest[1] - 0.052) / 0.464
+    wide = max(0, rest[4] - 0.063 * fine) / 0.468
     return [min(1.0, float(np.sqrt(np.log1p(x)))) for x in (fine, wide)]
 
 
