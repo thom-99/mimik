@@ -30,7 +30,7 @@ Mimik was tested twice on sealed runs that nobody had looked at. A classifier le
 | `ont-r10-sup`, the model before the present one | 1.48 | 2.06 | none, only three runs could be used. The weakest of these |
 | `sequel2-hifi-20kb` | | | none, too few runs |
 
-- **Nine models were replaced after the test** and not tested on sealed runs since: the four long-read models, `miseq`, and `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000`, which only gained places that catch many reads, and the last two copies ([TRAPS.md](../benchmark/reports/TRAPS.md)). In development each came closer to real reads than the one before, `miseq`, `ont-r10-sup` and the last four by little. `ont-r10-sup` learned from 13 laboratories instead of 4. [STAIRCASE.md](../benchmark/reports/STAIRCASE.md), [REPEATS.md](../benchmark/reports/REPEATS.md), [NANOPORE.md](../benchmark/reports/NANOPORE.md) and [ORGANISMS.md](../benchmark/reports/ORGANISMS.md) have the numbers.
+- **Nine models were replaced after the test** and not tested on sealed runs since: the four long-read models, `miseq`, and `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000`. The last two of these write some molecules twice ([TRAPS.md](../benchmark/reports/TRAPS.md)). In development each came closer to real reads than the one before, `miseq` and `ont-r10-sup` by little. `ont-r10-sup` learned from 13 laboratories instead of 4. [STAIRCASE.md](../benchmark/reports/STAIRCASE.md), [REPEATS.md](../benchmark/reports/REPEATS.md), [NANOPORE.md](../benchmark/reports/NANOPORE.md) and [ORGANISMS.md](../benchmark/reports/ORGANISMS.md) have the numbers.
 - **Nanopore HAC is no longer offered.** A classifier recognised its reads 96% of the time on other laboratories (50% would be guessing), and training twice with more laboratories did not help: real HAC runs of two laboratories differ more than those of most platforms, and only five laboratories with usable public runs were found. [NANOPORE.md](../benchmark/reports/NANOPORE.md) has the numbers. You can still train on your own HAC reads.
 - **HiSeq 2500 is no longer offered.** Its model passed as well (2.61, two real runs 3.74), but few laboratories still use the machine. The reports keep its results. You can still train on your own HiSeq reads.
 - **Runs of a platform differ a lot**, most of all on MiSeq. A model of many laboratories writes their average, which lies closer to most runs than they do to each other. It is not a copy of any one of them. For that, train on the run.
@@ -126,19 +126,19 @@ State: 31 December 2026. Results named here are from development and not from a 
 - **Repeats of two letters, such as CACACACA.** Mimik got their length wrong far too seldom. A table of how often a repeat gains or loses whole units closes most of the gap in all four long-read models. Models that you train yourself do not have this table yet.
 - **PacBio models** follow the quality along a read better, and `sequel2-hifi` has learned from varied genomes.
 - **Nanopore SUP** has the table too, and its reads begin more like real ones. Six more laboratories were tried three times and gave no better model, so it still learns from 13. The [report](../benchmark/reports/NANOPORE.md) also tells why results of SUP vary so much from one training to the next.
-- **Errors at the same place on Illumina.** In real reads a few places catch many reads, and many molecules are read twice. Mimik did neither. `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000` now have such places in about the right number, and the last two write copies as well. `--copies` turns them on or off for any Illumina model. `novaseq-6000` missed the rule set before by one run of twelve and was switched on all the same. `nextseq-2000-q40` stays as it was, as it did not pass. This does not explain why Illumina reads are too easy for variant callers. [TRAPS.md](../benchmark/reports/TRAPS.md) has the numbers.
+- **Molecules that are read twice on Illumina.** In real runs many are. `novaseq-6000` and `nextseq-2000` now write such copies, and `--copies` turns them on or off for any Illumina model. [TRAPS.md](../benchmark/reports/TRAPS.md) has the numbers.
+- **Errors at the same place on Illumina were built in and taken out again.** In real reads a few places catch many reads. Versions 0.2.0 to 0.2.2 imitated this in four models. In human reads of `novaseq-6000` it made Clair3 call 268 wrong letters, where real reads give 119 and Mimik without such places 88. Other callers gained from it (GATK: 43 with, 6 without, 134 in real reads). A repair helped only in part, so version 0.2.3 does without, and Illumina errors gather less at single places than in real reads. [DEPTH.md](../benchmark/reports/DEPTH.md) has the numbers.
 - **Nanopore HAC** did not get better with more data and is no longer offered.
 
 All models but `nextseq-2000-q40` are newer than the sealed final test, so its results are those of the models before them.
 
 **Next**
 
-1. Traps (errors at the same place) that mislead Clair3 more than real ones do: `novaseq-6000` gives 268 wrong letters in a human test, real reads 119. `nextseq-2000` is concerned too. A first repair brings the 268 to 167 ([DEPTH.md](../benchmark/reports/DEPTH.md)).
-2. PacBio molecules that make more errors than their quality tells, from one end to the other.
-3. A test with variant callers, a third sealed test and a full speed test.
-4. Single-end reads (`--ends single`) against real single-end runs. So far they are only known to equal the first reads of simulated pairs.
+1. PacBio molecules that make more errors than their quality tells, from one end to the other.
+2. A test with variant callers, a third sealed test and a full speed test.
+3. Single-end reads (`--ends single`) against real single-end runs. So far they are only known to equal the first reads of simulated pairs.
 
-**Known weak points:** human reads of models that learned from microbes, and Illumina reads that are more evenly spread over the genome than those of unusually uneven runs.
+**Known weak points:** human reads of models that learned from microbes, Illumina errors that gather too little at single places, so that most variant callers make fewer wrong calls than with real reads, and Illumina reads that are more evenly spread over the genome than those of unusually uneven runs.
 
 ## Ideas to test next
 

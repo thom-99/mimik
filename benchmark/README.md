@@ -20,7 +20,7 @@ Each one explains its commands at the top of the file.
 | `realism.py` | What the classifier sees of a read, and how well it tells two sets apart |
 | `organisms.py` | Does learning from many kinds of organisms help on one that the model never saw? |
 | `contexts.py`, `persistence.py` | Where in the genome, and along a molecule, reads go wrong |
-| `repeats.py`, `traps.py` | Tables of single models: repeats of two letters, places that catch many reads, molecules read twice |
+| `repeats.py`, `copies.py` | Tables of single models: repeats of two letters, molecules read twice |
 | `character.py`, `label.py` | Write into a model how its training runs differ, and where it comes from |
 | `calling.py`, `behaviour.py` | Do variant callers make the same mistakes on simulated as on real reads? |
 | `speed.py` | Time, memory and disk of Mimik, ART and CycSim on the same work |

@@ -281,7 +281,6 @@ mod tests {
             numbers: Vec::new(),
             dark: Vec::new(),
             copies: 0.0,
-            traps: Vec::new(),
         };
         // Mates agree, and long fragments are poorer.
         m.level = (0..SPANS * LEVELS * LEVELS)

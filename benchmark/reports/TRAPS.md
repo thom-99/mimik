@@ -2,7 +2,7 @@
 
 State: 31 December 2026. Asked for by the owner of the project: errors of Illumina NovaSeq should pile up at the same places as in real reads, without any loss elsewhere.
 
-**Found later:** on human reads of `novaseq-6000`, traps make Clair3 call more than twice as many wrong letters as real reads do. See [DEPTH.md](DEPTH.md).
+**Traps were taken out again in version 0.2.3,** in all four models. On human reads of `novaseq-6000` they make Clair3 call more than twice as many wrong letters as real reads do, and a repair helped only in part, see [DEPTH.md](DEPTH.md). Copies stay. What follows tells how traps were built and tested in versions 0.2.0 to 0.2.2.
 
 ## What is missing
 
@@ -73,6 +73,6 @@ On `novaseq-x` one planted insertion or deletion of about 11,400 is found that w
 
 **Same bytes, same speed.** Models without the tables write the same bytes as before (all six Illumina models). `novaseq-x`, `novaseq-x-q9` and `nextseq-2000` are 1.7 to 2.7% slower with them, `novaseq-6000` 0.4% (five rounds, so 0 to 1%). Reads are the same at 1, 3 and 8 threads. A model trained with `mimik train --start` keeps the tables of the model it starts from.
 
-**Doing it again.** `python benchmark/traps.py measure NAME` finds the numbers in [traps.json](../records/traps.json) again. For `novaseq-x-q9` it gave the same strengths and shares of copies, and qualities within 0.4 points of those tested.
+**Doing it again.** `python benchmark/copies.py measure NAME` finds the shares of copies in [copies.json](../records/copies.json) again. The code and numbers of traps, `src/illumina/traps.rs`, `benchmark/traps.py` and `benchmark/records/traps.json`, are kept in the history of the repository, last in version 0.2.2. For `novaseq-x-q9` it gave the same strengths and shares of copies, and qualities within 0.4 points of those tested.
 
 **Not shown.** All of this is development on open runs and no sealed test. The number of traps fits the median laboratory, while single runs differ widely (places with 4 or more molecules: 3 to 32 per million letters on newer NovaSeq X).

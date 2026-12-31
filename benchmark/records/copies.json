@@ -1,0 +1,31 @@
+{
+ "novaseq-x": {
+  "copies": 0.1363,
+  "taken": false
+ },
+ "novaseq-x-q9": {
+  "copies": 0.0814,
+  "taken": false
+ },
+ "nextseq-2000": {
+  "copies": 0.1603,
+  "taken": true
+ },
+ "novaseq-6000": {
+  "copies": 0.1568,
+  "taken": true,
+  "learned": [
+   "SRR19646059",
+   "SRR13716737",
+   "SRR12168528",
+   "SRR11001793",
+   "SRR35906848",
+   "SRR28961173",
+   "SRR10076760",
+   "SRR8477878",
+   "SRR30230072",
+   "SRR21195664",
+   "SRR22353525"
+  ]
+ }
+}

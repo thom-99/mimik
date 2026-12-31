@@ -63,11 +63,11 @@ NovaSeq 6000, HG003, the two halves of real reads of [FINAL.md](FINAL.md), 15 de
 | Strelka2 | 196 | 330 | 341 | 334 |
 | mean distance to real, as abs(ln) with 10 added | 0 | 1.29 | 1.00 | 1.13 |
 
-The reads are the same byte for byte except for the traps, so they are the cause. They mislead Clair3 and bring GATK nearer to real reads. DeepVariant and octopus were not used: the first was too much work to install, the second does not run on this processor.
+The reads are the same byte for byte except for the traps, so they are the cause. They mislead Clair3 and bring GATK nearer to real reads. DeepVariant and octopus were not used: the first was left out to save time, the second does not run on this processor.
 
 **Cause.** At a real trap the machine struggles with every read. In 33 training runs of four machines, reads with the wrong letter have quality 14 to 18 there and 4 to 9% errors around it, those with the right letter 23 to 28 and 1 to 3%, against 33 to 39 and 0.2% elsewhere. Mimik put one wrong letter into spotless reads. Clair3 believed 97 of 151 such traps, and 8 of 209 real ones.
 
-**Repair,** on the branch `repaired-traps`. Reads at traps are drawn to be as poor as in training runs, with fewer poor reads elsewhere, the right letters there get doubtful quality too, and traps come to act over the first 50 letters of a read. This last part was added after a first look at HG003 (166 with Clair3), with its reason in the training runs. Clair3 now believes 33 of 158.
+**Repair,** tried on a branch and not adopted. Reads at traps are drawn to be as poor as in training runs, with fewer poor reads elsewhere, the right letters there get doubtful quality too, and traps come to act over the first 50 letters of a read. This last part was added after a first look at HG003 (166 with Clair3), with its reason in the training runs. Clair3 now believes 33 of 158.
 
 **Rule, written before the results:** with Clair3 no further from real reads than without traps; over all callers no further than without traps; missed letters at most 0.05 points further; places where 3 and 4 molecules agree nearer to real reads in three of four runs; errors within 2%, quality values within 0.2 points, classifier at most +0.02; at most 3% slower. Machines without a human test need the last ones, and Clair3 on microbes instead.
 
@@ -81,6 +81,8 @@ The reads are the same byte for byte except for the traps, so they are the cause
 So **no model passes in full.** For `novaseq-6000` the repair is better than 0.2.2 with Clair3 and worse with GATK. The traps of 0.2.2 bring `novaseq-x` nearer to real reads with Clair3 and change little for `novaseq-x-q9`, but they mislead it on `nextseq-2000`. GATK calls next to no wrong letters in microbes, real or simulated.
 
 **Likely reasons for what is left,** not tested. Weak traps are far more frequent than strong ones and are given the poor reads that were measured at strong ones, which makes too many errors on machines with many traps. And real traps in human DNA sit mostly in stretches of C and T, such as `CTCC[T>A]CCC`, which Clair3 seems to know, while Mimik looks at the letter alone.
+
+**Decision, after these results:** traps are taken out of all four models and out of the program in version 0.2.3. By the rule those of `novaseq-6000` had to go. For the others it is a choice of the owner of the project for a simpler program, as traps help with one caller and harm with another. What is lost: GATK calls 6 wrong letters instead of 43 (real 134), Clair3 on `novaseq-x` moves further from real reads (1211 wrong letters in three runs of microbes instead of 1665, real 1996), and errors gather less at single places than in real reads. Both `novaseq-x` models are again those from before traps, byte for byte. `novaseq-6000` and `nextseq-2000` are those from before plus copies, and were not judged again by the classifier in this form.
 
 ## Not shown
 

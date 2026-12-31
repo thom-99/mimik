@@ -3,7 +3,6 @@ pub mod flaws;
 pub mod simulate;
 mod suits;
 pub mod train;
-pub mod traps;
 
 use crate::fasta::code;
 use crate::model::{alphabet, chances, drawable};
@@ -179,12 +178,9 @@ pub struct Illumina {
     /// Factors for the odds of a wrong base in the last cycle, [mate][the base before again, another one].
     #[serde(default)]
     pub last: Vec<f32>,
-    /// Share of pairs that are copies of another molecule, and places that catch many reads, see `traps`. Empty in
-    /// models made before 31 December 2026.
+    /// Share of pairs that are copies of another molecule.
     #[serde(default)]
     pub copies: f32,
-    #[serde(default)]
-    pub traps: Vec<f32>,
 }
 
 pub fn span(fragment: usize) -> usize {
@@ -388,14 +384,8 @@ impl Illumina {
         if !(self.last.is_empty() || self.last.len() == 4) || self.last.iter().any(|x| !x.is_finite() || *x <= 0.0) {
             return Err("the last cycle is invalid");
         }
-        let sound = |x: &[f32]| {
-            x.len() == traps::TABLE + k
-                && x.iter().all(|x| (0.0..=1e6).contains(x))
-                && x[..16].chunks(4).all(|x| x.iter().sum::<f32>() <= 0.1)
-                && [&x[16..traps::TABLE], &x[traps::TABLE..]].iter().all(|x| x.iter().sum::<f32>() > 0.0)
-        };
-        if !(0.0..=0.9).contains(&self.copies) || !(self.traps.is_empty() || sound(&self.traps)) {
-            return Err("copies or traps are invalid");
+        if !(0.0..=0.9).contains(&self.copies) {
+            return Err("copies are invalid");
         }
         let sound = |x: &[u8]| {
             x[..2].iter().all(|&l| (l as usize) < LEVELS)

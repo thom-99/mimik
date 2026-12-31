@@ -1,6 +1,5 @@
 use super::{
-    cuts, extend, extra, flaws, span, suits, traps, trios, Call, Illumina, BEYOND, CLEAN, COURSE, FALLEN, FALLS, LEVELS, PAIR,
-    ROOM, RUN,
+    cuts, extend, extra, flaws, span, suits, trios, Call, Illumina, BEYOND, CLEAN, COURSE, FALLEN, FALLS, LEVELS, PAIR, ROOM, RUN,
 };
 use crate::engine::{self, compress, Block, Genome, Out, Totals};
 use crate::fasta::{code, complement, gc_percent, runs, Contig};
@@ -38,7 +37,6 @@ struct Tables {
     ins: Vec<u32>,
     del: Vec<u32>,
     site: Factors,
-    traps: Option<traps::Traps>,
 }
 
 /// Where the pairs of any two levels lie. Two levels that no pair had together take the nearest ones that some had.
@@ -85,7 +83,6 @@ impl Tables {
             ins: threshold(&m.ins),
             del: threshold(&m.del),
             site: Factors::new(&m.site),
-            traps: traps::Traps::new(&m.traps),
         }
     }
 
@@ -200,6 +197,12 @@ pub fn run(job: &Job, out: &mut [Out], progress: impl FnMut(f64)) -> Result<Tota
     })
 }
 
+/// Whether this pair is a copy of the one before it, which lay in the next well. Follows from the seed alone, so any
+/// block can tell.
+fn copied(seed: u64, id: u64, share: f32) -> bool {
+    share > 0.0 && id > 0 && Rng::new(seed ^ 0xC0B1_ED00_0000_0001, id).unit() < share as f64
+}
+
 fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
     let mut text = vec![Vec::new(); job.ends];
     let mut totals = Totals::default();
@@ -211,7 +214,7 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
         for (&id, mates) in ids.iter().zip(mates.chunks_mut(job.ends)) {
             // A copy takes the molecule of the pair before it, with its faults, and is read anew.
             let mut first = id;
-            while traps::copied(job.seed, first, job.model.copies) {
+            while copied(job.seed, first, job.model.copies) {
                 first -= 1
             }
             let mut rng = Rng::new(job.seed, first);
@@ -342,11 +345,6 @@ struct Mate {
     genomic: usize,
     /// Places of the template where the molecule differs from the reference, and what stands there.
     flaws: Vec<(usize, u8)>,
-    /// Names of the places of the template, see `site::key`, and those that trap this read, with the wrong base.
-    keys: Vec<Option<u64>>,
-    caught: Vec<(usize, usize)>,
-    /// Whether the last base was called in a trap.
-    trapped: bool,
     /// Errors by place in the template and cycle, where wanted.
     drawn: Option<Vec<(u32, u32, u8)>>,
 }
@@ -380,9 +378,6 @@ impl Default for Mate {
             aligned: 0,
             genomic: 0,
             flaws: Vec::new(),
-            keys: Vec::new(),
-            caught: Vec::new(),
-            trapped: false,
             drawn: None,
         }
     }
@@ -404,7 +399,6 @@ impl Mate {
         mut rng: Rng,
     ) {
         let k = m.alphabet.len();
-        let (mut keys, mut caught) = (std::mem::take(&mut self.keys), std::mem::take(&mut self.caught));
         let (mut template, mut trio, mut repeat, mut run, mut seq, mut qual) = (
             std::mem::take(&mut self.template),
             std::mem::take(&mut self.trio),
@@ -447,27 +441,6 @@ impl Mate {
                 t.flawed(length),
                 &mut rng,
             )
-        }
-        keys.clear();
-        keys.extend((0..real.min(length)).map(|i| site::key(&template, i, 1, false)));
-        caught.clear();
-        if let Some(traps) = &t.traps {
-            // Numbers of its own, so that other reads stay as they are.
-            let mut rng = Rng::new(!rng.clone().next(), 1);
-            caught.extend(keys.iter().enumerate().filter_map(|(i, k)| {
-                let right = code(template[i]);
-                let (wrong, strength) = if right < 4 { traps.at((*k)?, right)? } else { return None };
-                (rng.unit() < strength).then_some((i, wrong))
-            }));
-            // Those that hold no more than the faults of their molecule count as reads without errors by now, see `flaws::rest`.
-            let (none, one, flawed) = (m.clean[row * CLEAN], m.clean[row * CLEAN + 1], t.flawed(length) as f32);
-            class = traps::class(
-                class,
-                caught.len(),
-                [none, (one - none * flawed / (1.0 - flawed)).max(0.0)],
-                traps.catch(length),
-                &mut rng,
-            );
         }
         // Of the numbers that a class holds, one is drawn and then written exactly.
         let errors = match class {
@@ -515,8 +488,6 @@ impl Mate {
             seq,
             qual,
             flaws,
-            keys,
-            caught,
             last: [k; 2],
             drawn: self.drawn.take(),
             ..Mate::default()
@@ -608,9 +579,7 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
         next.clear();
         for (i, (x, gap)) in mates.iter_mut().zip(gaps).enumerate() {
             if x.inserted == 0 && x.at < x.real {
-                // Few reads lose so many bases that they go beyond.
-                let key = x.keys.get(x.at).copied().unwrap_or_else(|| site::key(&x.template, x.at, 1, false));
-                t.site.apply(key, code(x.template[x.at]), &mut odds[i]);
+                t.site.apply(site::key(&x.template, x.at, 1, false), code(x.template[x.at]), &mut odds[i]);
             }
             let odds = &mut odds[i][PARTS[1]..PARTS[2]];
             let (truth, lift) = (
@@ -640,11 +609,9 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
                 }
             }
             if repeats && cycle < x.fall && x.at < x.real {
-                // Neither one error more than the read was to get, nor one less. Those that traps still hold for it are
-                // among them.
-                let ahead = x.caught.iter().filter(|c| c.0 >= x.at).count();
+                // Neither one error more than the read was to get, nor one less.
                 match super::owed(x.class) {
-                    Some(n) if n <= ahead => {
+                    Some(0) => {
                         for (b, w) in odds.iter_mut().enumerate() {
                             if b != truth {
                                 *w = 0.0
@@ -653,13 +620,6 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
                     }
                     Some(n) if cycle + n >= x.end => odds[truth] = 0.0,
                     _ => (),
-                }
-            }
-            let trap = x.caught.iter().find(|c| x.inserted == 0 && c.0 == x.at);
-            x.trapped = trap.is_some();
-            if let Some(&(_, wrong)) = trap {
-                for (b, w) in odds.iter_mut().enumerate() {
-                    *w = (b == wrong) as u8 as f32
                 }
             }
             if x.at >= x.dark {
@@ -676,9 +636,6 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
             if x.call != Call::Extra {
                 let row = slot(cycle >= x.fall, x.call == Call::Wrong) * k;
                 weights.iter_mut().zip(&m.tilt[row..row + k]).for_each(|(w, f)| *w *= f);
-            }
-            if let Some(traps) = t.traps.as_ref().filter(|_| x.trapped) {
-                weights[..k].copy_from_slice(&traps.quality)
             }
             let q = draw(&weights[..k], &mut x.rng);
             x.last = [q, x.last[0]];
@@ -810,6 +767,13 @@ pub fn agreement(m: &Illumina, reference: &[Contig], seed: u64, wanted: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_come_as_often_as_asked() {
+        let n = 100_000;
+        assert!(((0..n).filter(|&i| copied(7, i, 0.15)).count() as f64 / n as f64 - 0.15).abs() < 0.005);
+        assert!(!(0..n).any(|i| copied(7, i, 0.0)));
+    }
 
     #[test]
     fn levels_that_never_met_take_the_nearest_pair() {
