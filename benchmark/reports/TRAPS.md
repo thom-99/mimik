@@ -65,7 +65,7 @@ Classifier: 50% is guessing. On both NovaSeq X models the gain is small and beyo
 
 On `novaseq-x` one planted insertion or deletion of about 11,400 is found that was missed before. By the letter this is 0.009 points further from real reads. It is counted as no change.
 
-**Traps are not why Mimik's reads are too easy for variant callers.** Callers pass over nearly all of them, as they do with real ones. Real reads lose 1.4 to 2.4 times as many calls as Mimik's do. A likely reason, not yet tested, is places with few reads: the depth of real runs varies more (0.48 of the mean by letter on older NovaSeq X, 0.29 in Mimik).
+**Traps are not why Mimik's reads are too easy for variant callers.** Callers pass over nearly all of them, as they do with real ones. Real reads lose 1.4 to 2.4 times as many calls as Mimik's do. A likely reason, tested since in [DEPTH.md](DEPTH.md), is places with few reads: the depth of real runs varies more (0.48 of the mean by letter on older NovaSeq X, 0.29 in Mimik).
 
 **Two faults of the first caller test,** found before the verdict: it planted differences only where the real run had been covered well, which favoured real reads, and it took real reads from parts of the genome that it did not offer the caller, which gave them false calls. Numbers from before are not used.
 
