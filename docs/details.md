@@ -130,6 +130,7 @@ All models but `nextseq-2000-q40` are newer than the sealed final test, so its r
 1. Depth of Illumina reads, which varies too little from place to place. This may be why they are too easy for variant callers.
 2. PacBio molecules that make more errors than their quality tells, from one end to the other.
 3. A test with variant callers, a third sealed test and a full speed test.
+4. Single-end reads (`--ends single`) against real single-end runs. So far they are only known to equal the first reads of simulated pairs.
 
 **Known weak points:** human reads of models that learned from microbes, and Illumina reads that are spread too evenly over the genome.
 
