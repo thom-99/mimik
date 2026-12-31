@@ -1,5 +1,6 @@
 mod catalog;
 mod cli;
+mod colour;
 mod output;
 mod screen;
 
@@ -20,8 +21,8 @@ use std::time::Instant;
 /// Ends with 0 when all went well, 2 when the command itself is wrong (from clap) and 1 for any other failure.
 fn main() {
     if let Err(e) = run(Cli::parse()) {
-        let on = screen::colours(&std::io::stderr());
-        eprintln!("{} {}", screen::paint(on, screen::RED, "Error:"), screen::highlight(on, &e.to_string()));
+        let on = colour::wanted(&std::io::stderr());
+        eprintln!("{} {}", colour::paint(on, colour::RED, "Error:"), colour::columns(on, &e.to_string()));
         std::process::exit(1);
     }
 }
@@ -37,7 +38,7 @@ fn run(cli: Cli) -> Result<()> {
             };
             // Whoever reads this may stop early, as `head` does.
             let mut out = std::io::stdout();
-            let _ = writeln!(out, "{}", screen::highlight(screen::colours(&out), &text));
+            let _ = writeln!(out, "{}", colour::columns(colour::wanted(&out), &text));
             Ok(())
         }
     }
@@ -206,7 +207,8 @@ fn dna(a: Dna) -> Result<()> {
     let pending = names.iter().map(|n| Pending::new(n.into(), &inputs, common.overwrite)).collect::<Result<Vec<_>>>()?;
     limits(common)?;
     memory::references(&reference)?;
-    screen.table(TITLE, &[("Model", screen.join(&[vec![catalog::title(&model, path)], layout].concat()))]);
+    screen
+        .table(TITLE, &[("Model", screen.join(&[vec![screen.like(platform, &catalog::title(&model, path))], layout].concat()))]);
     let haplotypes = reference.iter().map(|p| fasta::read(p)).collect::<Result<Vec<_>>>()?;
     let genome = &match &model.profile {
         Profile::Illumina(m) => {
