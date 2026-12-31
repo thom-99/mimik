@@ -23,6 +23,7 @@ RUNS = {x["run"]: x for x in json.loads((ROOT / "benchmark/records/rna.json").re
 PARTS, SIZES = 20, [1000, 2000, 4000, 8000]
 BEFORE, AROUND = 8, 20
 LONGEST = 1000
+PRIMER = 6
 WINDOWS = [25, 50, 100, 200, 400, 800]
 CODE = np.full(256, 4, np.int8)
 CODE[[65, 67, 71, 84]] = range(4)
@@ -69,12 +70,20 @@ def place(folder, seqs, names, cut):
     call("salmon", "index", "-t", out / "main.fa", "-i", out / "index", "-p", 4, "--keepDuplicates")
     call("salmon", "quant", "-i", out / "index", "-l", "A", "-1", cut[0], "-2", cut[1], "-p", 4, "-o", out / "quant", "--writeBam", out / "map.bam")
     pairs, number = defaultdict(list), {n: i for i, n in enumerate(names)}
+    # Bases that differ from the transcript, and all, by their distance from either end of the fragment.
+    differ = np.zeros((2, 2 * PRIMER, 2))
     with pysam.AlignmentFile(str(out / "map.bam")) as f:
         for r in f:
+            seq, whole = r.query_sequence, seqs[r.reference_name] if not r.is_unmapped else ""
+            start = r.reference_start if not r.is_reverse else r.reference_start + len(seq or "") - 1
+            if seq and r.is_proper_pair and 0 <= r.reference_start and r.reference_start + len(seq) <= len(whole) and len(seq) >= 2 * PRIMER:
+                for i in range(2 * PRIMER):
+                    read, true = (seq[-1 - i], whole[start - i]) if r.is_reverse else (seq[i], whole[start + i])
+                    differ[int(r.is_reverse), i] += read != true, 1
             if r.is_read1 and not r.is_unmapped and not r.mate_is_unmapped and r.reference_id == r.next_reference_id and r.template_length:
                 pairs[r.query_name].append((number[r.reference_name], min(r.reference_start, r.next_reference_start), abs(r.template_length), not r.is_reverse))
     rows = [v[0] for v in pairs.values() if len(v) == 1]
-    np.savez_compressed(out / "places.npz", places=np.array(rows, np.int32), names=names, lengths=[len(seqs[n]) for n in names])
+    np.savez_compressed(out / "places.npz", places=np.array(rows, np.int32), names=names, lengths=[len(seqs[n]) for n in names], differ=differ)
 
 
 class Fragments:
@@ -87,6 +96,9 @@ class Fragments:
         good = np.array([shares[n] >= 0.9 for n in names]) & (self.size >= least)
         p = p[good[p[:, 0]] & (p[:, 2] <= LONGEST) & (p[:, 1] >= 0) & (p[:, 1] + p[:, 2] <= self.size[p[:, 0]])]
         self.along = float(p[:, 3].mean())
+        # Primers have six letters. What differs further inside comes from the sample and the machine.
+        rate = z["differ"][:, :, 0] / np.maximum(z["differ"][:, :, 1], 1) if "differ" in z else np.zeros((2, 2 * PRIMER))
+        self.primers = np.maximum(0, rate[:, :PRIMER] - rate[:, PRIMER + 1 :].mean(1, keepdims=True)).tolist()
         # Copies of a molecule would look like a favourite place.
         self.places = np.unique(p, axis=0)
         seqs = [CODE[np.frombuffer(s.encode(), np.uint8)] for s in (folder / "main/main.fa").read_text().split("\n")[1::2]]
@@ -158,7 +170,7 @@ def habits(folder, shares):
         gc[:low], gc[high:] = gc[low], gc[high]
         gc /= gc[int(np.average(np.arange(101), weights=curve))]
     return dict(insert=insert.tolist(), gc=gc.tolist(), ends=[e.ravel().tolist() for e in ends], places=profile.ravel().tolist(),
-                transcripts=(count - 1).sum(1).tolist(), left=left(data, ends, gc, profile, rng.choice(long_, 12)), along=data.along)
+                transcripts=(count - 1).sum(1).tolist(), left=left(data, ends, gc, profile, rng.choice(long_, 12)), primers=data.primers, along=data.along)
 
 
 def left(data, ends, gc, profile, sizes):
@@ -207,11 +219,11 @@ def lumps(rest):
 
 def one(h, rest):
     w = smoothed(h["insert"])
-    return dict(insert=rounded(w / w.max()), gc=rounded(h["gc"]), ends=[rounded(e) for e in h["ends"]], places=rounded(h["places"]), lumps=rounded(lumps(rest)))
+    return dict(insert=rounded(w / w.max()), gc=rounded(h["gc"]), ends=[rounded(e) for e in h["ends"]], places=rounded(h["places"]), lumps=rounded(lumps(rest)), primers=[rounded(p) for p in h["primers"]])
 
 
 def library(all_):
-    """The usual library is the mean of all runs: of quantiles for lengths, of logarithms for weights, and the median for what is left."""
+    """The usual library is the mean of all runs: of quantiles for lengths, of logarithms for weights, and the median for what is left and for primers."""
     q = (np.arange(20000) + 0.5) / 20000
     lengths = np.mean([np.interp(q, np.cumsum(smoothed(h["insert"])), np.arange(LONGEST + 1)) for h in all_], 0)
     mean = lambda x: np.exp(np.mean(np.log(x), 0))
@@ -219,7 +231,7 @@ def library(all_):
     trust = np.clip([h["transcripts"] for h in all_], 1, 2000)
     places = [np.average([np.reshape(h["places"], (-1, PARTS))[i] for h in all_], axis=0, weights=trust[:, i]) for i in range(len(SIZES) + 1)]
     usual = dict(insert=np.bincount(np.rint(lengths).astype(int), minlength=LONGEST + 1), gc=mean([h["gc"] for h in all_]),
-                 ends=[mean([h["ends"][i] for h in all_]) for i in (0, 1)], places=places)
+                 ends=[mean([h["ends"][i] for h in all_]) for i in (0, 1)], places=places, primers=np.median([h["primers"] for h in all_], 0))
     return dict(usual=one(usual, np.median([h["left"] for h in all_], 0)), runs=[one(h, h["left"]) for h in all_])
 
 

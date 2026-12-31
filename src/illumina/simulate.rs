@@ -241,7 +241,12 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
             };
             let source = &place.contig.seq[start..start + size];
             let mut levels = t.levels(size, &mut rng);
-            let source = &flaws::molecule(source, &job.model.flaws, &mut rng, &mut wrong)[..];
+            let mut molecule = flaws::molecule(source, &job.model.flaws, &mut rng, &mut wrong);
+            let primed = match job.source {
+                Source::Rna(rna) => rna.prime(molecule.to_mut(), &mut rng),
+                Source::Dna(_) => Vec::new(),
+            };
+            let source = &molecule[..];
             if first != id {
                 rng = Rng::new(!job.seed, id);
                 levels = t.levels(size, &mut rng);
@@ -261,11 +266,11 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
                     flaws::along(&wrong, size, plus),
                     Rng::new(rng.next(), mate as u64),
                 );
-                origins.push((id, first, place, start, size, plus));
+                origins.push((id, first, place, start, size, plus, primed.clone()));
             }
         }
         sequence(job.model, t, job.length, &mut mates[..job.ends * ids.len()]);
-        for (i, (x, &(id, first, place, start, size, plus))) in mates.iter().zip(&origins).enumerate() {
+        for (i, (x, &(id, first, place, start, size, plus, ref primed))) in mates.iter().zip(&origins).enumerate() {
             let used = x.at.min(x.real);
             let (a, b) = if plus { (start, start + used) } else { (start + size - used, start + size) };
             let o = &mut text[i % job.ends];
@@ -284,7 +289,9 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
             for part in [&x.seq[..], b"\n+\n", &x.qual, b"\n"] {
                 o.extend_from_slice(part)
             }
-            totals.read(x.genomic, x.right, x.aligned);
+            // The machine read these right, but they are not the letters of the transcript.
+            let primed = primed.iter().filter(|&&p| (a..b).contains(&(start + p))).count();
+            totals.read(x.genomic, x.right.saturating_sub(primed), x.aligned);
         }
     }
     Ok((text.into_iter().map(compress).collect(), totals))

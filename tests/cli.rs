@@ -1184,7 +1184,7 @@ fn both_routes_give_the_same_rna_reads_with_their_true_origin() {
         }
     }
     assert!(read("single") == read("placed_R1"));
-    let mut spliced = 0;
+    let (mut spliced, mut primed) = (0, 0);
     for (name, wanted) in
         [("placed_R1", "-"), ("placed_R2", "+"), ("along_R1", "+"), ("along_R2", "-"), ("either_R1", ""), ("copied_R1", "-")]
     {
@@ -1198,7 +1198,10 @@ fn both_routes_give_the_same_rna_reads_with_their_true_origin() {
             strands[plus as usize] += 1;
             assert!(wanted.is_empty() || part("strand") == wanted);
             let real = if plus { plain.to_vec() } else { turned(plain) };
-            assert!(x[1].as_bytes().starts_with(&real), "{}", x[0]);
+            // Primers leave wrong letters within six bases of either end of a fragment, and nowhere else.
+            let differ: Vec<usize> = (0..real.len()).filter(|&i| real[i] != x[1].as_bytes()[i]).collect();
+            assert!(differ.iter().all(|&i| i < 6 || i + 6 >= real.len()), "{} {differ:?}", x[0]);
+            primed += differ.contains(&0) as usize;
             let (contig, places) = part("genomic").split_once(':').unwrap();
             let there: Vec<u8> = places
                 .split(',')
@@ -1214,7 +1217,7 @@ fn both_routes_give_the_same_rna_reads_with_their_true_origin() {
             assert!(strands.iter().all(|&n| (1350..1650).contains(&n)), "{strands:?}")
         }
     }
-    assert!(spliced > 500);
+    assert!(spliced > 500 && (250..650).contains(&primed), "{spliced} {primed}");
     // The table tells how many pairs every transcript gave. The one of 20 bases gives none.
     let table = fs::read_to_string(d.at("placed.counts.tsv")).unwrap();
     let rows: Vec<Vec<&str>> = table.lines().map(|l| l.split('\t').collect()).collect();

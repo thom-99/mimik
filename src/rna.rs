@@ -279,6 +279,8 @@ pub struct Library {
     pub places: Vec<f32>,
     /// Spread of what is left, around the ends of fragments and along the transcript, see `lump`.
     pub lumps: [f32; 2],
+    /// Chance of a wrong letter in the first bases from either end, see `Rna::prime`.
+    pub primers: [Vec<f32>; 2],
 }
 
 /// Some stretches of a transcript give more fragments than others for reasons that are not known. A standard normal value
@@ -405,6 +407,21 @@ impl<'a> Rna<'a> {
         (place, start, size, forward)
     }
 
+    /// Primers also stick to RNA where they do not quite fit, and the molecule keeps their letters. Gives their places.
+    pub fn prime(&self, molecule: &mut [u8], rng: &mut Rng) -> Vec<usize> {
+        let (n, mut places) = (molecule.len(), Vec::new());
+        for (end, chances) in self.library.primers.iter().enumerate() {
+            for (i, &chance) in chances.iter().enumerate().take(n) {
+                if rng.unit() < chance as f64 {
+                    let at = if end == 0 { i } else { n - 1 - i };
+                    molecule[at] = b"ACGT"[(fasta::code(molecule[at]) as usize + 1 + rng.below(3)) % 4];
+                    places.push(at)
+                }
+            }
+        }
+        places
+    }
+
     /// Writes where the bases from `a` to `b` of a transcript come from. `plus` reads run along it.
     pub fn origin(&self, out: &mut Vec<u8>, place: &Place, a: usize, b: usize, plus: bool) {
         let sign = |plus: bool| if plus { '+' } else { '-' };
@@ -432,6 +449,7 @@ mod tests {
             ends: std::array::from_fn(|_| vec![1.0; 4 * cuts::AROUND]),
             places: vec![1.0; PARTS * (SIZES.len() + 1)],
             lumps: [0.0; 2],
+            primers: [Vec::new(), Vec::new()],
         }
     }
 
@@ -495,6 +513,22 @@ mod tests {
     }
 
     #[test]
+    fn primers_leave_wrong_letters_at_the_ends_only() {
+        let t = some(&[1500], &[1.0]);
+        let library = Library { primers: [vec![0.0, 0.1], vec![0.2, 0.0]], ..even(200..201) };
+        let rna = Rna::new(&t, library, Strand::Reverse).unwrap();
+        let (mut rng, mut seen, whole) = (Rng::new(4, 1), [0; 200], &t.contigs[0].seq[..200]);
+        for _ in 0..20_000 {
+            let mut molecule = whole.to_vec();
+            let places = rna.prime(&mut molecule, &mut rng);
+            assert_eq!((0..200).filter(|&i| molecule[i] != whole[i]).collect::<Vec<_>>(), places);
+            places.iter().for_each(|&i| seen[i] += 1)
+        }
+        assert!((seen[1] - 2000i32).abs() < 200 && (seen[199] - 4000i32).abs() < 250, "{seen:?}");
+        assert_eq!(seen.iter().sum::<i32>(), seen[1] + seen[199]);
+    }
+
+    #[test]
     fn lumps_belong_to_the_letters_and_not_to_the_transcript() {
         let t = some(&[3000, 200], &[1.0; 2]);
         let (a, b) = (&t.contigs[0].seq, &t.contigs[1].seq);
@@ -530,6 +564,7 @@ mod tests {
                     && l.ends.iter().all(|e| e.len() == 4 * cuts::AROUND)
             );
             let all = l.insert.iter().chain(&l.gc).chain(&l.places).chain(l.ends.iter().flatten()).chain(&l.lumps);
+            assert!(l.primers.iter().all(|x| x.len() == 6 && x.iter().all(|x| (0.0..0.6).contains(x))));
             assert!(all.clone().all(|x| (0.0..1e6).contains(x)) && l.insert[0] == 0.0 && l.offers(300) > 0.0);
         }
     }
