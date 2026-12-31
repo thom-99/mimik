@@ -126,9 +126,10 @@ def made(args):
 
 
 def measure(name, most=12):
-    learn = [r["run"] for r in many.parts(*many.TESTS.get(name, (name, "older")))[0]]
     kept = json.loads(KEPT.read_text()) if KEPT.exists() else {}
-    some = kept.get(name, {}).get("compared", learn[:most])
+    before = kept.get(name, {})      # NovaSeq 6000 learned from runs of the search by organism, so they are listed there
+    learn = before.get("learned") or [r["run"] for r in many.parts(*many.TESTS.get(name, (name, "older")))[0]]
+    some = before.get("compared", learn[:most])
     text, path = bare(f"data/models/{name}.mimik"), OUT / f"{name}.mimik"
     OUT.mkdir(parents=True, exist_ok=True)
     label.store(path, text)
@@ -146,7 +147,7 @@ def measure(name, most=12):
     # Other machine versions write other values, so each counts as the nearest of the model.
     quality = np.mean([np.bincount(np.abs(x[4][:, None] - alphabet).argmin(1), minlength=len(alphabet)) / len(x[4]) for _, x in there if len(x[4]) >= 80], 0)
     table = [float(f"{x:.4g}") for x in [*often.ravel(), *traps / traps.sum(), *quality / quality.sum()]]
-    KEPT.write_text(json.dumps({**kept, name: dict(copies=round(share, 4), traps=table, takes=kept.get(name, {}).get("takes", []), compared=some)}, indent=1) + "\n")
+    KEPT.write_text(json.dumps({**kept, name: {**before, **dict(copies=round(share, 4), traps=table, takes=before.get("takes", []), compared=some)}}, indent=1) + "\n")
     print(name, f"copies {share:.3f}; places where {BINS[:-1]} molecules agree, per million letters: real {want.round(1)}, model {have.round(1)}, with traps {(have + due @ traps).round(1)}")
 
 

@@ -43,12 +43,14 @@ A model takes only the part that passes. NovaSeq 6000 and the NextSeq models are
 | `novaseq-x` | 142, 27, 138 | 54, 2, 46 | 8 and 8 of 8 | 66.7%, now 66.5% | +0.7% | traps |
 | `novaseq-x-q9` | 52, 11, 82 | 15, 0, 26 | 7 and 7 of 8 | 69.6%, now 69.4% | 0.0% | traps |
 | `nextseq-2000` | 136, 39, 207 | 47, 2, 54 | 7 and 8 of 8 | 66.7%, now 66.6% | +1.1% | traps and copies |
-| `novaseq-6000` | 102, 41, 83 | 27, 3, 23 | 8 and 11 of 12 | 70.0%, now 69.9% | +0.7% | nothing |
+| `novaseq-6000` | 102, 41, 83 | 27, 3, 23 | 8 and 11 of 12 | 70.0%, now 69.9% | +0.7% | traps and copies, by a decision after the result |
 | `nextseq-2000-q40` | 522, 68, 653 | 177, 7, 241 | 3 and 4 of 4 | 66.2%, now 66.4% | +5.2% | nothing |
 
 Classifier: 50% is guessing. On both NovaSeq X models the gain is small and beyond chance (distance -0.007 and -0.008, 95% intervals -0.010 to -0.004 and -0.012 to -0.003). Shares of the quality values move by 0.03 points at most. Places with two sure letters or more, those that a caller could believe: 14.7 per million letters in real reads of older NovaSeq X, 0.4 before, 14.2 now.
 
-**Two models take nothing.** NovaSeq 6000 is nearer to real reads in 8 of 12 runs at places with 3 or more molecules, and the rule asks for three in four, which is 9. In all other points it passes, and missed calls come nearer to those of real reads. `nextseq-2000-q40` makes 5% more errors with traps, and the rule allows 2%.
+**NovaSeq 6000 missed the rule by one run and takes both all the same.** It is nearer to real reads in 8 of 12 runs at places with 3 or more molecules, and the rule asks for three in four, which is 9. In all other points it passes, and missed calls come nearer to those of real reads. Knowing this, the owner of the project decided on 31 December to switch traps and copies on. The rule was relaxed after the result, so this counts for less than a pass. The numbers were measured on 11 runs of microbes, while the network learned from human reads.
+
+**One model takes nothing.** `nextseq-2000-q40` makes 5% more errors with traps, and the rule allows 2%.
 
 **NovaSeq X takes no copies by itself.** With them, wrong calls are 0.05 to 0.10 per million letters further from real reads in the mean over the runs, when copies are not removed. That is one call in ten to twenty million letters and well within chance (±0.13 and ±0.10), but the rule says no further. Missed calls do not change beyond chance. `--copies 0.14` (older) and `--copies 0.08` (newer) turn them on, and then the raw counts of agreeing reads come nearer still (3 or more: 234 real, 31 before, 142 with traps, 188 with both).
 
@@ -59,6 +61,7 @@ Classifier: 50% is guessing. On both NovaSeq X models the gain is small and beyo
 | `novaseq-x` | 2.92%, 1.95%, 1.95% | 3.12%, 2.18%, 2.17% | 0.15, 0.05, 0.05 |
 | `novaseq-x-q9` | 0.99%, 0.51%, 0.51% | 1.22%, 0.61%, 0.61% | 0.05, 0.02, 0.02 |
 | `nextseq-2000` | 1.93%, 0.79%, 0.97% | 2.27%, 0.99%, 1.16% | 0.15, 0.00, 0.05 |
+| `novaseq-6000` | 1.10%, 0.49%, 0.56% | 1.49%, 0.65%, 0.76% | 0.50, 0.01, 0.01 |
 
 On `novaseq-x` one planted insertion or deletion of about 11,400 is found that was missed before. By the letter this is 0.009 points further from real reads. It is counted as no change.
 
@@ -66,7 +69,7 @@ On `novaseq-x` one planted insertion or deletion of about 11,400 is found that w
 
 **Two faults of the first caller test,** found before the verdict: it planted differences only where the real run had been covered well, which favoured real reads, and it took real reads from parts of the genome that it did not offer the caller, which gave them false calls. Numbers from before are not used.
 
-**Same bytes, same speed.** Models without the tables write the same bytes as before (all six Illumina models). The three changed models are 1.7 to 2.7% slower, `novaseq-6000` 1.0%. Reads are the same at 1, 3 and 8 threads. A model trained with `mimik train --start` keeps the tables of the model it starts from.
+**Same bytes, same speed.** Models without the tables write the same bytes as before (all six Illumina models). `novaseq-x`, `novaseq-x-q9` and `nextseq-2000` are 1.7 to 2.7% slower with them, `novaseq-6000` 0.4% (five rounds, so 0 to 1%). Reads are the same at 1, 3 and 8 threads. A model trained with `mimik train --start` keeps the tables of the model it starts from.
 
 **Doing it again.** `python benchmark/traps.py measure NAME` finds the numbers in [traps.json](traps.json) again. For `novaseq-x-q9` it gave the same strengths and shares of copies, and qualities within 0.4 points of those tested.
 
