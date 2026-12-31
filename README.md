@@ -1,6 +1,6 @@
 # Mimik
 
-Mimik learns from real sequencing reads and writes simulated ones that behave like them, for Illumina, PacBio HiFi and Nanopore DNA.
+Mimik simulates sequencing reads that behave like real ones, for Illumina, PacBio HiFi and Nanopore DNA. It can learn from reads you have sequenced yourself and write new ones that imitate them. If you have no reads of your own, it comes with ready-made models of common sequencing machines, so you can start right away.
 
 ## Installation
 
@@ -11,83 +11,70 @@ mkdir -p ~/.local
 curl -L https://github.com/thom-99/mimik/releases/latest/download/mimik-linux-x86_64.tar.gz | tar xz -C ~/.local
 ```
 
-That's it: type `mimik` to start. Ten ready-made models are included. To update later, run the same two lines again.
-
-**"command not found"?** Run this one time, then open a new terminal. It tells your terminal where Mimik is installed.
+**"command not found"?** Run this one time, then open a new terminal.
 
 ```sh
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 ```
 
-## Basic usage
+## Simulate starting from your own reads
 
-Give Mimik a genome, a sequencing machine and a coverage:
+You need your reads as a BAM file, aligned to the genome they come from. First, Mimik learns how your reads look and saves this as a model:
+
+```sh
+mimik train --reference ref.fa --bam reads.bam --platform illumina --output my.mimik
+```
+
+For long reads, use `--platform pacbio` or `--platform nanopore` instead.
+
+Then use your model to simulate reads of the same genome, or of any other:
+
+```sh
+mimik dna --reference genome.fa --model my.mimik --coverage 30x --output sample
+```
+
+Your reads have to cover at least a part of the genome with 8x coverage or more. If you have only a few reads, add `--start` and the ready-made model whose machine is the same as yours, or the most similar one. This way Mimik can learn more effectively: it starts from what the ready-made model already knows and refines it on your own reads.
+
+## Simulate reads from a ready-made model
+
+Mimik comes with models of common Illumina, PacBio and Nanopore machines. You can list all of them, and get more information on each one:
+
+```sh
+mimik models                    
+mimik models --info novaseq-x   
+```
+
+Then give the name of the model you want to `--model`. For instance, to simulate Illumina NovaSeq X reads:
 
 ```sh
 mimik dna --reference genome.fa --model novaseq-x --coverage 30x --output sample
 ```
 
-You get `sample_R1.fastq.gz` and `sample_R2.fastq.gz`, or a single `sample.fastq.gz` for long reads. The name of each read tells where in the genome it comes from:
+## What you get
+
+For Illumina, Mimik writes read pairs in two files, `sample_R1.fastq.gz` and `sample_R2.fastq.gz`. Long reads and single-end Illumina reads come in one file, `sample.fastq.gz`. The name of each read tells where in the genome it comes from:
 
 ```
 @read_1 hap=1 ref=chr1:93972-94122 strand=-
 ```
 
-## Detailed usage
+## Useful options
 
-### Choose a machine
-
-| Model | Machine | Reads | Learned from |
-|---|---|---|---|
-| `novaseq-6000` | Illumina NovaSeq 6000 | up to 2 × 151 | human |
-| `novaseq-x` | Illumina NovaSeq X | up to 2 × 151 | microbes |
-| `novaseq-x-q9` | the same, for runs with quality 9 instead of 12 | up to 2 × 151 | microbes |
-| `nextseq-2000` | Illumina NextSeq 2000 | up to 2 × 151 | microbes |
-| `nextseq-2000-q40` | the same, for runs with best quality 40 instead of 34 | up to 2 × 150 | microbes |
-| `miseq` | Illumina MiSeq | up to 2 × 301 | microbes |
-| `revio-hifi` | PacBio Revio | HiFi | human and microbes |
-| `sequel2-hifi` | PacBio Sequel II and IIe | HiFi | human and many other organisms |
-| `sequel2-hifi-20kb` | PacBio Sequel II, 15 to 20 kb libraries | HiFi | human |
-| `ont-r10-sup` | Nanopore R10.4.1, SUP basecalling | long | human, microbes, plants |
-
-`mimik models` shows this list in the terminal. `mimik models --info novaseq-x` tells more about one model, such as where its reads came from and what it is not good at.
-
-### Adjust the simulation
+These go with `mimik dna`:
 
 | Option | What it does |
 |---|---|
-| `--reference a.fa b.fa` | Takes one FASTA for each haplotype. They share the coverage |
 | `--seed 1` | Gives the same reads every time |
-| `--vary-run` | Makes each seed a sequencing run of its own, instead of an average run |
+| `--reference a.fa b.fa` | Takes one FASTA for each haplotype. They share the coverage |
+| `--ends single` | Writes single-end reads instead of pairs (Illumina) |
 | `--read-length 100` | Writes shorter reads (Illumina) |
-| `--copies 0.1` | Sets the share of read pairs that are duplicates (Illumina) |
+| `--copies 0.1` | Sets the share of reads that are duplicates (Illumina) |
+| `--vary-run` | Makes each seed a sequencing run of its own. Useful for many datasets that should differ as real runs do. Needs a ready-made model |
 | `--threads 4`, `--memory 12G` | Limits what Mimik may use |
 
-Simulating one dataset? Leave `--vary-run` out, as the average run is closer to real ones. Use it when you simulate many datasets that should differ from each other, as real runs do.
+`mimik dna --help` and `mimik train --help` show all of them. [Details](docs/details.md) explains the finer points, and how real the reads are.
 
-### Train on your own reads
-
-Mimik can also learn from your own data. Align your reads to their genome, then:
-
-```sh
-mimik train --reference ref.fa --bam reads.bam --output my.mimik
-mimik dna --reference genome.fa --model my.mimik --coverage 30x --output sample
-```
-
-- Part of the genome has to be covered at least 8x.
-- Sort the BAM by coordinate, which saves a lot of memory.
-- If Mimik asks for the platform, add `--platform illumina`, `pacbio` or `nanopore`.
-- Only a few reads? Add `--start` and a ready-made model of the same platform, such as `--start novaseq-x`.
-
-### Know the limits
-
-- Models that learned only from microbes were not tested on human reads.
-- Illumina reads are spread too evenly over the genome. In our test, NovaSeq 6000 reads were too easy for the variant caller bcftools.
-- PacBio Sequel II reads gave about twice as many false indels as real ones.
-
-[Details](docs/details.md) has the test results, the finer points of each option and what comes next. The [test bench](benchmark/README.md) shows how Mimik is tested.
-
-### Build it yourself
+## Build it yourself
 
 You need Git and [Pixi](https://pixi.sh).
 
