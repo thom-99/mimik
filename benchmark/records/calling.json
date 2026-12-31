@@ -1,0 +1,59 @@
+[
+ {
+  "group": "HG003",
+  "sample": "HG003",
+  "assembly": "GRCh38",
+  "study": "GIAB HG003",
+  "rights": "public GIAB reference sample, acknowledge NIST",
+  "file": "HG003-benchmark.bed",
+  "url": "https://giab.s3.amazonaws.com/release/AshkenazimTrio/HG003_NA24149_father/NISTv4.2.1/GRCh38/HG003_GRCh38_1_22_v4.2.1_benchmark_noinconsistent.bed",
+  "annotation": "GIAB v4.2.1",
+  "purpose": "truth for error measurement",
+  "sha256": "652afd3046705af3200f9c87c255fef11bb212dd76c75a19999c9b2df8a3180c"
+ },
+ {
+  "group": "HG003",
+  "sample": "HG003",
+  "assembly": "GRCh38",
+  "region": "chr4:100000001-105000000 chr20:36000001-41000000",
+  "panel": "calling",
+  "rights": "public GIAB reference sample, acknowledge NIST",
+  "preprocessing": "regional BAM",
+  "file": "HG003-calling-nova.bam",
+  "index_name": "HG003-nova.bam",
+  "url": "https://storage.googleapis.com/brain-genomics-public/research/sequencing/grch38/bam/novaseq/wgs_pcr_free/30x/HG003.novaseq.pcr-free.30x.dedup.grch38.bam",
+  "study": "Google NovaSeq HG003",
+  "platform": "NovaSeq 6000",
+  "reads": "novaseq-6000",
+  "sha256": "73bcc8141591015ca55c98d54363aa972eb83be511d17a15c169f538981fa18d"
+ },
+ {
+  "group": "HG003",
+  "sample": "HG003",
+  "assembly": "GRCh38",
+  "region": "chr4:100000001-105000000 chr20:36000001-41000000",
+  "panel": "calling",
+  "rights": "public GIAB reference sample, acknowledge NIST",
+  "preprocessing": "regional BAM",
+  "file": "HG003-calling-hifi20.bam",
+  "index_name": "HG003-hifi20.bam",
+  "url": "https://giab.s3.amazonaws.com/data/AshkenazimTrio/HG003_NA24149_father/PacBio_CCS_15kb_20kb_chemistry2/GRCh38/GIAB_5mC_CpG/HG003.GRCh38.deepvariant.haplotagged.bam",
+  "study": "GIAB HG003",
+  "platform": "Sequel II CCS",
+  "reads": "sequel2-hifi-20kb",
+  "sha256": "4ea38714aa212a7c058d2244784a443e49652d26bae7470db38f53af53779344"
+ },
+ {
+  "group": "HG003",
+  "sample": "HG003",
+  "assembly": "GRCh38",
+  "study": "GIAB HG003",
+  "rights": "public GIAB reference sample, acknowledge NIST",
+  "file": "HG003-calling.vcf",
+  "url": "https://giab.s3.amazonaws.com/release/AshkenazimTrio/HG003_NA24149_father/NISTv4.2.1/GRCh38/HG003_GRCh38_1_22_v4.2.1_benchmark.vcf.gz",
+  "region": "chr4:100000001-105000000 chr20:36000001-41000000",
+  "annotation": "GIAB v4.2.1",
+  "purpose": "truth for variant calling",
+  "sha256": "0a1bb23b279f3467fc29cded9d18cdd8e7513a1dca0080dc59251114aee90934"
+ }
+]

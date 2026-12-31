@@ -22,7 +22,21 @@ Each one explains its commands at the top of the file.
 | `contexts.py`, `persistence.py` | Where in the genome, and along a molecule, reads go wrong |
 | `repeats.py`, `traps.py` | Tables of single models: repeats of two letters, places that catch many reads, molecules read twice |
 | `character.py`, `label.py` | Write into a model how its training runs differ, and where it comes from |
+| `calling.py`, `behaviour.py` | Do variant callers make the same mistakes on simulated as on real reads? |
+| `speed.py` | Time, memory and disk of Mimik, ART and CycSim on the same work |
+| `measure.py` | Runs a program, notes what it costs, and checks that it wrote the amount asked for |
 | `freeze.py`, `provenance.py` | Fix all methods before a final test, and use a saved result only while its inputs are the same |
+
+## Variant callers and speed
+
+```sh
+pixi install --locked -e calling -e competitors           # once: Clair3, bcftools, RTG Tools and CycSim
+python benchmark/calling.py novaseq-6000 data/models/novaseq-6000.mimik
+python benchmark/behaviour.py novaseq-6000-HG003          # verdict on the calls that were saved
+python benchmark/speed.py novaseq-6000 quick              # without quick for the full test. Close other programs first
+```
+
+Both need GNU time and data that Git does not hold. [calling.json](records/calling.json) names the reads and variants of HG003, for `novaseq-6000` and `sequel2-hifi-20kb`. The references in `data/panel` and the ART and CycSim profiles were made by `windows.py` and `regions.py`, which are at commit `c25b4d7`.
 
 ## Rules
 
@@ -53,4 +67,4 @@ Run `PYTHONPATH=benchmark python benchmark/tests/test_realism.py` from the proje
 
 ## What is gone
 
-The scripts of finished experiments were taken out on 31 December 2026: the first final test, comparisons with other simulators, variant callers, structural variants and speed. Some reports still name them. `git checkout c25b4d7 -- benchmark research pixi.toml pixi.lock` brings them back.
+The scripts of finished experiments were taken out on 31 December 2026: the first final test, other comparisons with simulators, and structural variants. Some reports still name them. They are all at commit `c25b4d7`: `git show c25b4d7:benchmark/windows.py` shows one, `git worktree add ../mimik-before c25b4d7` puts the whole project of that day into a folder of its own.

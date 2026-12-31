@@ -99,7 +99,10 @@ def ask(url, data=None, tries=5):
 
 
 def preset(profile):
-    return "sr" if KINDS[profile][2] else "map-ont" if profile in PORES else "map-hifi"
+    """How minimap2 maps a platform. Everything that is neither Illumina nor nanopore is PacBio."""
+    if profile.startswith(("hiseq", "novaseq", "nextseq", "miseq")):
+        return "sr"
+    return "map-ont" if profile.startswith("ont") else "map-hifi"
 
 
 HEAD = 65_536         # bytes that show the names of the first reads
