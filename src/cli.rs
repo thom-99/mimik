@@ -2,7 +2,7 @@
 
 use crate::colour::{mint, BOLD, DIM, RED, YELLOW};
 use clap::builder::styling::Styles;
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use mimik::memory;
 use std::path::PathBuf;
 
@@ -33,6 +33,12 @@ pub enum Command {
     },
 }
 
+#[derive(ValueEnum, Clone, Copy, PartialEq)]
+pub enum Ends {
+    Paired,
+    Single,
+}
+
 #[derive(Args)]
 pub struct Dna {
     /// Genome to read, one FASTA for each haplotype
@@ -53,10 +59,13 @@ pub struct Dna {
     /// Make each seed a sequencing run of its own instead of an average one
     #[arg(long)]
     pub vary_run: bool,
-    /// Length of each mate [default: the longest of the model]
+    /// paired writes both ends of each fragment into two files, single one end into one file [default: paired]
+    #[arg(long, value_name = "ENDS", hide_possible_values = true, help_heading = "Illumina only")]
+    pub ends: Option<Ends>,
+    /// Length of each read [default: the longest of the model]
     #[arg(long, value_name = "BASES", help_heading = "Illumina only")]
     pub read_length: Option<usize>,
-    /// Share of pairs that repeat the molecule before them, 0 to 0.9 [default: as the model]
+    /// Share of reads that are duplicates, 0 to 0.9 [default: as the model]
     #[arg(long, value_name = "SHARE", value_parser = share, help_heading = "Illumina only")]
     pub copies: Option<f32>,
     #[command(flatten)]

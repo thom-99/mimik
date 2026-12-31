@@ -153,6 +153,8 @@ pub struct Job<'a> {
     pub coverage: f64,
     /// Cycles per mate, at most as many as the model learned.
     pub length: usize,
+    /// Ends of a fragment that are read: two for pairs, or only the first.
+    pub ends: usize,
     pub seed: u64,
 }
 
@@ -178,20 +180,20 @@ pub fn yields(insert: &[f32], length: usize) -> Vec<f64> {
         .collect()
 }
 
-/// Pairs that give this depth, where a mate shows `bases` genomic bases on average.
-fn pairs(size: f64, coverage: f64, bases: f64) -> u64 {
-    (coverage * size / (2.0 * bases)).round().max(1.0) as u64
+/// Fragments that give this depth, where each of their `ends` shows `bases` genomic bases on average.
+fn fragments(size: f64, coverage: f64, ends: usize, bases: f64) -> u64 {
+    (coverage * size / (ends as f64 * bases)).round().max(1.0) as u64
 }
 
 pub fn run(job: &Job, out: &mut [Out], progress: impl FnMut(f64)) -> Result<Totals> {
     let m = job.model;
     let tables = Tables::new(m);
-    let total = pairs(job.genome.share, job.coverage, *yields(&m.insert, job.length).last().unwrap());
+    let total = fragments(job.genome.share, job.coverage, job.ends, *yields(&m.insert, job.length).last().unwrap());
     // Small jobs need small blocks, or threads run out of work before the end. The size must not depend on the number of
     // threads, as the compressed files would.
     let size = (total / 256).clamp(BLOCK / 16, BLOCK);
-    // Two mates with names, sequence and quality, as text and packed, in buffers that grow by doubling.
-    let (threads, room) = memory::share(size as usize * 2 * (2 * job.length + 80) * 3 + (1 << 20))?;
+    // Reads with names, sequence and quality, as text and packed, in buffers that grow by doubling.
+    let (threads, room) = memory::share(size as usize * job.ends * (2 * job.length + 80) * 3 + (1 << 20))?;
     engine::run(total.div_ceil(size), threads, room, out, progress, |b| {
         let first = b * size;
         block(job, &tables, first, size.min(total - first))
@@ -199,14 +201,14 @@ pub fn run(job: &Job, out: &mut [Out], progress: impl FnMut(f64)) -> Result<Tota
 }
 
 fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
-    let mut text = [Vec::new(), Vec::new()];
+    let mut text = vec![Vec::new(); job.ends];
     let mut totals = Totals::default();
     let mut mates: Vec<Mate> = (0..WIDTH).map(|_| Mate::default()).collect();
     let (mut origins, mut wrong) = (Vec::new(), Vec::new());
     let ids: Vec<u64> = (first..first + n).collect();
-    for ids in ids.chunks(WIDTH / 2) {
+    for ids in ids.chunks(WIDTH / job.ends) {
         origins.clear();
-        for (&id, mates) in ids.iter().zip(mates.chunks_mut(2)) {
+        for (&id, mates) in ids.iter().zip(mates.chunks_mut(job.ends)) {
             // A copy takes the molecule of the pair before it, with its faults, and is read anew.
             let mut first = id;
             while traps::copied(job.seed, first, job.model.copies) {
@@ -241,11 +243,11 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
                 origins.push((id, first, place, start, size, plus));
             }
         }
-        sequence(job.model, t, job.length, &mut mates[..2 * ids.len()]);
+        sequence(job.model, t, job.length, &mut mates[..job.ends * ids.len()]);
         for (i, (x, &(id, first, place, start, size, plus))) in mates.iter().zip(&origins).enumerate() {
             let used = x.at.min(x.real);
             let (a, b) = if plus { (start, start + used) } else { (start + size - used, start + size) };
-            let o = &mut text[i % 2];
+            let o = &mut text[i % job.ends];
             write!(
                 o,
                 "@read_{} hap={} ref={}:{}-{} strand={}",
@@ -267,7 +269,7 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
             totals.read(x.genomic, x.right, x.aligned);
         }
     }
-    Ok((text.map(compress).into(), totals))
+    Ok((text.into_iter().map(compress).collect(), totals))
 }
 
 fn fragment<'a>(job: &Job<'a>, t: &Tables, rng: &mut Rng) -> std::result::Result<(&'a engine::Place<'a>, usize, usize), Problem> {

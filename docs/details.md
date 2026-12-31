@@ -66,6 +66,8 @@ The option needs a model that knows at least four comparable runs. A model that 
 
 ## Simulating reads
 
+`--ends single` writes single-end Illumina reads into one file. With the same seed, they are exactly the first reads (R1) of a paired simulation of twice the coverage. Training still needs paired reads, because Mimik learns the length of the fragments from both ends.
+
 `--read-length` writes shorter Illumina reads, any length up to the longest that the model learned. A shorter read is the beginning of the longest one.
 
 `--copies 0.1` makes a tenth of the Illumina read pairs copies of the pair before them, as real machines read some molecules twice. The name of such a read ends with `copy=` and the name of the first one. Real NovaSeq and NextSeq runs have 0.08 to 0.16 in the median, and 0.006 to 0.45 in single runs. By default only `nextseq-2000` and `novaseq-6000` write copies (0.16 each). Use `--copies 0` for none.

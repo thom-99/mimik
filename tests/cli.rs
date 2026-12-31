@@ -215,6 +215,33 @@ fn reads_have_the_requested_length_and_origin() {
 }
 
 #[test]
+fn single_ends_are_the_first_reads_of_twice_as_many_pairs() {
+    let d = Dir::new("single");
+    let g = genome(100_000, 4);
+    fs::write(d.at("g.fa"), [b">c\n", &g[..], b"\n"].concat()).unwrap();
+    // Some fragments are shorter than a read, some molecules are read twice.
+    let mut m = perfect(vec![100], 60..300);
+    m.copies = 0.2;
+    save(&d, "m.mimik", m);
+    for (name, more) in [
+        ("pairs", "--coverage 40x"),
+        ("one", "--coverage 20x --ends single --threads 1"),
+        ("three", "--coverage 20x --ends single --threads 3"),
+        ("short", "--coverage 40x --ends paired --read-length 70"),
+        ("one-short", "--coverage 20x --ends single --read-length 70"),
+    ] {
+        let o = mimik(&d, &format!("dna --reference g.fa --model m.mimik --seed 7 --output {name} {more}"));
+        assert!(o.status.success(), "{}", said(&o));
+        assert!((stated(&o) - if name.starts_with("one") || name == "three" { 20.0 } else { 40.0 }).abs() < 0.5, "{}", said(&o));
+        assert_eq!(said(&o).contains("Read pairs"), !more.contains("single"), "{}", said(&o));
+        assert_eq!(d.at(&format!("{name}.fastq.gz")).exists(), more.contains("single"));
+        assert_eq!(d.at(&format!("{name}_R2.fastq.gz")).exists(), !more.contains("single"));
+    }
+    let file = |name: &str| fs::read(d.at(&format!("{name}.fastq.gz"))).unwrap();
+    assert!(file("one") == file("three") && file("one") == file("pairs_R1") && file("one-short") == file("short_R1"));
+}
+
+#[test]
 fn copies_and_traps_change_no_other_read() {
     let d = Dir::new("copies");
     let g = genome(20_000, 3);

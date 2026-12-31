@@ -5,7 +5,7 @@ mod output;
 mod screen;
 
 use clap::Parser;
-use cli::{Cli, Command, Common, Dna, Train};
+use cli::{Cli, Command, Common, Dna, Ends, Train};
 use mimik::character::FEWEST;
 use mimik::engine::{self, Out, Totals};
 use mimik::model::{Model, Profile};
@@ -154,7 +154,7 @@ fn train(a: Train) -> Result<()> {
 }
 
 fn dna(a: Dna) -> Result<()> {
-    let Dna { reference, model, coverage, output, seed, vary_run, read_length, copies, common } = a;
+    let Dna { reference, model, coverage, output, seed, vary_run, ends, read_length, copies, common } = a;
     let (path, common) = (&catalog::find(&model)?, &common);
     let clock = Instant::now();
     let mut screen = Screen::new(common.quiet);
@@ -188,7 +188,17 @@ fn dna(a: Dna) -> Result<()> {
                     .advice("Choose a shorter length, omit --read-length for the longest, or use a model of longer reads.")
                     .into());
             }
-            ("Illumina", vec!["paired-end".into(), format!("2 {} {n} bp", screen.times())], n)
+            let layout = match ends {
+                Some(Ends::Single) => vec!["single-end".into(), format!("{n} bp")],
+                _ => vec!["paired-end".into(), format!("2 {} {n} bp", screen.times())],
+            };
+            ("Illumina", layout, n)
+        }
+        Profile::Pacbio(_) | Profile::Nanopore(_) if ends.is_some() => {
+            return Err(Problem::new("--ends does not apply to long reads")
+                .fact("Model", file_name(path))
+                .advice("Omit it. Long reads always come in one file.")
+                .into());
         }
         Profile::Pacbio(_) | Profile::Nanopore(_) if read_length.is_some() => {
             return Err(Problem::new("--read-length does not apply to long reads")
@@ -199,7 +209,8 @@ fn dna(a: Dna) -> Result<()> {
         Profile::Pacbio(m) => ("PacBio", vec!["HiFi".into(), format!("N50 {}", bases(m.read_lengths()[2]))], 0),
         Profile::Nanopore(m) => ("nanopore", vec!["long reads".into(), format!("N50 {}", bases(m.read_lengths()[2]))], 0),
     };
-    let names = if length > 0 {
+    let paired = length > 0 && ends != Some(Ends::Single);
+    let names = if paired {
         vec![format!("{output}_R1.fastq.gz"), format!("{output}_R2.fastq.gz")]
     } else {
         vec![format!("{output}.fastq.gz")]
@@ -239,7 +250,7 @@ fn dna(a: Dna) -> Result<()> {
     }
     if let Profile::Illumina(m) = &model.profile {
         if m.copies > 0.0 {
-            rows.push(("Copies", format!("{:.1}% of the pairs repeat the molecule before them", 100.0 * m.copies)))
+            rows.push(("Copies", format!("{:.1}% of the reads are duplicates", 100.0 * m.copies)))
         }
     }
     rows.push(("Output", names.join(", ")));
@@ -262,7 +273,8 @@ fn dna(a: Dna) -> Result<()> {
     let progress = |share: f64| screen.progress(step, share);
     let mut totals: Totals = match &model.profile {
         Profile::Illumina(model) => {
-            illumina::simulate::run(&illumina::simulate::Job { model, genome, coverage, length, seed }, &mut out, progress)?
+            let ends = if paired { 2 } else { 1 };
+            illumina::simulate::run(&illumina::simulate::Job { model, genome, coverage, length, ends, seed }, &mut out, progress)?
         }
         Profile::Pacbio(model) | Profile::Nanopore(model) => {
             long::run(&long::Job { model, genome, coverage, seed }, &mut out, progress)?
@@ -279,11 +291,13 @@ fn dna(a: Dna) -> Result<()> {
     if (depth / coverage - 1.0).abs() > 0.05 {
         screen.warn(&format!("The reads give {depth:.2}{0} instead of {coverage}{0}. The reference is so small that one read more or less changes a lot.", screen.times()));
     }
-    let mut rows = if length > 0 {
-        vec![("Read pairs", count(totals.reads / 2)), ("Total reads", count(totals.reads))]
-    } else {
-        vec![("Total reads", count(totals.reads)), ("Read N50", bases(totals.n50() as f64))]
-    };
+    let mut rows = vec![("Total reads", count(totals.reads))];
+    if paired {
+        rows.insert(0, ("Read pairs", count(totals.reads / 2)))
+    }
+    if length == 0 {
+        rows.push(("Read N50", bases(totals.n50() as f64)))
+    }
     rows.extend([
         ("Coverage", format!("{depth:.2}{}", screen.times())),
         ("Mean identity", format!("{:.2}%", 100.0 * totals.mean_identity())),

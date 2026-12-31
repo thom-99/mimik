@@ -132,15 +132,16 @@ pub fn made(m: &Made) -> String {
 }
 
 fn describe(path: &Path, m: &Model) -> String {
+    let short_reads = matches!(m.profile, Profile::Illumina(_));
     let told = |x: &Option<String>| x.clone().unwrap_or_else(|| UNKNOWN.into());
     let mut rows = vec![
         ("File", path.display().to_string()),
         ("Platform", platform(&m.profile).into()),
         ("Instrument", told(&m.about.instrument)),
         ("Chemistry", told(&m.about.chemistry)),
-        ("Mode", mode(m).into()),
+        ("Mode", if short_reads { "Paired (or --ends single)".into() } else { mode(m).into() }),
     ];
-    if !matches!(m.profile, Profile::Illumina(_)) {
+    if !short_reads {
         rows.push(("Basecaller", told(&m.about.basecaller)))
     }
     let (reads, identity) = match &m.profile {
@@ -197,10 +198,7 @@ fn short(m: &Illumina) -> Vec<(&'static str, String)> {
         ("Fragments", format!("median {} bp, 90% between {} and {} bp", part(0.5), part(0.05), part(0.95))),
     ];
     if m.copies > 0.0 {
-        rows.push((
-            "Copies",
-            format!("{:.1}% of the pairs repeat the molecule before them (choose with --copies)", 100.0 * m.copies),
-        ))
+        rows.push(("Copies", format!("{:.1}% of the reads are duplicates (choose with --copies)", 100.0 * m.copies)))
     }
     rows
 }
