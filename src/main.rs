@@ -69,6 +69,7 @@ fn spent(clock: Instant) -> Vec<(&'static str, String)> {
 fn train(a: Train) -> Result<()> {
     let Train { reference, bam, output, platform, start, budget, seed, common } = a;
     let (reference, bam, common) = (reference.as_path(), bam.as_path(), &common);
+    let start = start.map(|m| catalog::find(&m)).transpose()?;
     let mut effort = Effort { seed, budget, start, ..Default::default() };
     let clock = Instant::now();
     let mut screen = Screen::new(common.quiet);
@@ -150,8 +151,8 @@ fn train(a: Train) -> Result<()> {
 }
 
 fn dna(a: Dna) -> Result<()> {
-    let Dna { reference, model: path, coverage, output, seed, vary_run, read_length, copies, common } = a;
-    let (path, common) = (path.as_path(), &common);
+    let Dna { reference, model, coverage, output, seed, vary_run, read_length, copies, common } = a;
+    let (path, common) = (&catalog::find(&model)?, &common);
     let clock = Instant::now();
     let mut screen = Screen::new(common.quiet);
     let mut inputs: Vec<&Path> = reference.iter().map(|p| p.as_path()).collect();

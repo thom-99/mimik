@@ -6,10 +6,7 @@ use std::path::PathBuf;
 
 /// Simulate sequencing reads that behave like real ones
 #[derive(Parser)]
-#[command(
-    version,
-    after_help = "Example: mimik dna --reference genome.fa --model novaseq-x.mimik --coverage 30x --output sample"
-)]
+#[command(version, after_help = "Example: mimik dna --reference genome.fa --model novaseq-x --coverage 30x --output sample")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -25,7 +22,7 @@ pub enum Command {
     Models {
         /// Name of a listed model, or path of a .mimik file
         #[arg(long, value_name = "MODEL")]
-        info: Option<String>,
+        info: Option<PathBuf>,
     },
 }
 
@@ -34,7 +31,7 @@ pub struct Dna {
     /// Genome to read, one FASTA for each haplotype
     #[arg(long, required = true, num_args = 1.., value_name = "FASTA")]
     pub reference: Vec<PathBuf>,
-    /// Model of the sequencing machine, a .mimik file
+    /// Model of the sequencing machine: a name that `mimik models` lists, or a .mimik file
     #[arg(long)]
     pub model: PathBuf,
     /// Depth over all haplotypes, such as 30x
@@ -73,7 +70,7 @@ pub struct Train {
     /// illumina, pacbio or nanopore [default: what the BAM says]
     #[arg(long)]
     pub platform: Option<String>,
-    /// Model to start from. Helps most with few reads
+    /// Model to start from, by name or file. Helps most with few reads
     #[arg(long, value_name = "MODEL")]
     pub start: Option<PathBuf>,
     /// How much to learn from, times the usual amount. Takes as much more time and memory

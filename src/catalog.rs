@@ -68,23 +68,26 @@ pub fn list() -> Result<String> {
     Ok(text + "\nDetails: mimik models --info MODEL")
 }
 
+/// The file of a model given by path or by its name in the list.
+pub fn find(which: &Path) -> Result<PathBuf> {
+    if which.is_file() {
+        return Ok(which.to_path_buf());
+    }
+    let files = files();
+    if let Some(x) = files.iter().find(|x| Path::new(&x.0) == which) {
+        return Ok(x.1.clone());
+    }
+    let names: Vec<_> = files.iter().map(|x| &x.0[..]).collect();
+    Err(Problem::new("Unknown model")
+        .fact("Requested", which.display())
+        .fact("Known", if names.is_empty() { "none".into() } else { names.join(", ") })
+        .advice("Choose a known model or give the path of a .mimik file.")
+        .into())
+}
+
 /// Describes a model given by name or path.
-pub fn info(which: &str) -> Result<String> {
-    let path = Path::new(which);
-    let path = if path.is_file() {
-        path.to_path_buf()
-    } else {
-        let files = files();
-        let Some(x) = files.iter().find(|x| x.0 == which) else {
-            let names: Vec<_> = files.iter().map(|x| &x.0[..]).collect();
-            return Err(Problem::new("Unknown model")
-                .fact("Requested", which)
-                .fact("Known", if names.is_empty() { "none".into() } else { names.join(", ") })
-                .advice("Choose a known model or give the path of a .mimik file.")
-                .into());
-        };
-        x.1.clone()
-    };
+pub fn info(which: &Path) -> Result<String> {
+    let path = find(which)?;
     Ok(describe(&path, &Model::load(&path)?))
 }
 

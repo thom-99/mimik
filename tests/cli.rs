@@ -965,6 +965,20 @@ fn models_are_listed_and_described() {
         "{told:?}"
     );
     assert!(rows(&list("models --info m/short.mimik", &d.at("none"))).contains(&"Instrument not recorded".to_string()));
+    // The same names serve a simulation, and the reads do not depend on how the model was given.
+    fs::write(d.at("g.fa"), fasta(&[("c", genome(5_000, 5))])).unwrap();
+    for (model, folder, name) in [("short", "m", "a"), ("m/short.mimik", "none", "b")] {
+        let o = list(&format!("dna --reference g.fa --model {model} --coverage 2x --seed 1 --output {name}"), &d.at(folder));
+        assert!(o.status.success(), "{}", said(&o));
+    }
+    assert_eq!(fs::read(d.at("a_R1.fastq.gz")).unwrap(), fs::read(d.at("b_R1.fastq.gz")).unwrap());
+    for args in [
+        "dna --reference g.fa --model nothing --coverage 2x --output c",
+        "train --reference g.fa --bam no.bam --start nothing --output c.mimik",
+    ] {
+        let o = list(args, &d.at("m"));
+        assert!(o.status.code() == Some(1) && said(&o).contains("Unknown model"), "{}", said(&o));
+    }
     let o = list("models --info nothing", &d.at("m"));
     assert!(o.status.code() == Some(1) && said(&o).contains("Unknown model") && said(&o).contains("short, told"), "{}", said(&o));
 }
@@ -984,7 +998,7 @@ fn errors_name_the_cause_and_a_remedy() {
         ("dna --reference twice.fa --model m.mimik --coverage 1x --output x", 1, "occurs twice"),
         ("dna --reference text.fa --model m.mimik --coverage 1x --output x", 1, "not FASTA"),
         ("dna --reference cut.fa.gz --model m.mimik --coverage 1x --output x", 1, "damaged"),
-        ("dna --reference g.fa --model no.mimik --coverage 1x --output x", 1, "`mimik models`"),
+        ("dna --reference g.fa --model no.mimik --coverage 1x --output x", 1, "Error: Unknown model\n  Requested   no.mimik\n  Known"),
         ("dna --reference g.fa --model m.mimik --coverage 1x --output taken", 1, "replace it with --overwrite"),
         ("dna --reference g.fa --model m.mimik --coverage 1x --output none/x", 1, "in a folder that exists"),
         ("dna --reference g.fa --model m.mimik --coverage 1x --output x --memory 1M", 1, "Error: Not enough memory\n  Needed"),
