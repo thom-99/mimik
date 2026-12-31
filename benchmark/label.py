@@ -1,4 +1,4 @@
-"""Write what models.json says into the released models. Their tables stay as they are, byte for byte.
+"""Write what records/models.json says into the released models. Their tables stay as they are, byte for byte.
 
 python benchmark/label.py [FOLDER]
 """
@@ -33,7 +33,7 @@ def store(path, new):
 
 def main():
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / "data/models"
-    for name, about in json.loads((HERE / "models.json").read_text()).items():
+    for name, about in json.loads((HERE / "records/models.json").read_text()).items():
         path = folder / f"{name}.mimik"
         if not path.exists():
             print(f"{name}: missing")

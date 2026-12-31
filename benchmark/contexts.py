@@ -1,6 +1,5 @@
-"""Where in the genome are the reads wrong? See REGIONS.md. python contexts.py PROFILE LABEL, or python contexts.py human PANEL LABEL"""
+"""Where in the genome are the reads wrong? See reports/REGIONS.md. python contexts.py PROFILE LABEL, or python contexts.py human PANEL LABEL"""
 
-import json
 import sys
 import warnings
 from concurrent.futures import ProcessPoolExecutor

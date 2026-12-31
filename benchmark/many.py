@@ -6,7 +6,7 @@ many.py mix PROFILE KIND HUMAN MB [one]   data/train/PROFILE-KIND-mixed: half th
 many.py write PROFILE KIND LABEL MODEL [vary]   reads of a model on the genome of every validation run
 many.py judge PROFILE KIND LABEL ...  is a simulated run as close to a real one as another real run is?
 many.py rehearse MODEL                all steps of the final test, on validation runs
-many.py final MODEL                   once, on the sealed runs, after the freeze. Results are kept in final2.json
+many.py final MODEL                   once, on the sealed runs, after the freeze. Results are kept in records/final2.json
 many.py show                          them as a table
 
 Runs count in the order of the draw. The first VALID of a kind are for validation, but at most half of them, the others for training.
@@ -40,7 +40,6 @@ import gather
 import realism
 from freeze import frozen
 from provenance import HERE, NOTE, aside, make, replace, sha, version
-from regions import ROOT as TRAINED
 
 HOME = Path("data/many")
 MIMIK = Path("target/release/mimik")
@@ -57,7 +56,8 @@ GENOME = 3_000_000    # of every genome in a panel
 TESTS = {"miseq": ("miseq", "whole scale"), "nextseq-2000": ("nextseq-2000", "older"), "nextseq-2000-q40": ("nextseq-2000", "newer"),
          "novaseq-x": ("novaseq-x", "older"), "novaseq-x-q9": ("novaseq-x", "newer"), "revio-hifi": ("revio-hifi", "older"), "sequel2-hifi": ("sequel2-hifi", "whole scale"),
          "ont-r10-sup": ("ont-r10-sup", "whole scale")}
-RESULTS, FORMER = HERE / "final2.json", Path("data/models-before-20261229")
+TRAINED = Path("data/train").resolve()
+RESULTS, FORMER = HERE / "records/final2.json", Path("data/models-before-20261229")
 WANTED, FEWEST = 8, 4 # runs in a final test, and those that a verdict needs
 SAME_RUN = 0.2        # d' between halves of one run, at which something is wrong with the comparison itself
 NEAR = 0.3            # d' by which a simulated run may lie further away than a real one

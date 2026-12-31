@@ -71,6 +71,6 @@ On `novaseq-x` one planted insertion or deletion of about 11,400 is found that w
 
 **Same bytes, same speed.** Models without the tables write the same bytes as before (all six Illumina models). `novaseq-x`, `novaseq-x-q9` and `nextseq-2000` are 1.7 to 2.7% slower with them, `novaseq-6000` 0.4% (five rounds, so 0 to 1%). Reads are the same at 1, 3 and 8 threads. A model trained with `mimik train --start` keeps the tables of the model it starts from.
 
-**Doing it again.** `python benchmark/traps.py measure NAME` finds the numbers in [traps.json](traps.json) again. For `novaseq-x-q9` it gave the same strengths and shares of copies, and qualities within 0.4 points of those tested.
+**Doing it again.** `python benchmark/traps.py measure NAME` finds the numbers in [traps.json](../records/traps.json) again. For `novaseq-x-q9` it gave the same strengths and shares of copies, and qualities within 0.4 points of those tested.
 
 **Not shown.** All of this is development on open runs and no sealed test. The number of traps fits the median laboratory, while single runs differ widely (places with 4 or more molecules: 3 to 32 per million letters on newer NovaSeq X).

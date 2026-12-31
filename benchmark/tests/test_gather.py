@@ -1,4 +1,4 @@
-"""Rules of the second draw. python -m unittest test_gather"""
+"""Rules of the second draw."""
 
 import tempfile
 import unittest

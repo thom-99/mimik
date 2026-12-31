@@ -1,4 +1,4 @@
-"""Rules of the test on kinds of organisms. python -m unittest test_organisms"""
+"""Rules of the test on kinds of organisms."""
 
 import unittest
 from unittest import mock

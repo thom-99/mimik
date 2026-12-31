@@ -909,7 +909,7 @@ fn means_of(r: &Read, steps: &[Step], bases: &[(usize, usize, Role)], size: usiz
 /// part of all errors, far better than a sample of whole reads. A piece shorter than `least` is left out or prolonged
 /// to that length, or to the whole read. With `ends` its middle is drawn from all places and then moved inwards, so
 /// that the ends of reads teach about half as much as other places. Otherwise its start is drawn, and it hardly ever
-/// holds an end. The former is better for PacBio and no better for nanopore, see benchmark/STAIRCASE.md.
+/// holds an end. The former is better for PacBio and no better for nanopore, see benchmark/reports/STAIRCASE.md.
 fn piece(n: usize, share: f64, least: usize, ends: bool, rng: &mut Rng) -> Range<usize> {
     let least = least.min(n);
     let short = n as f64 * share < least as f64;

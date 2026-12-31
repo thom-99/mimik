@@ -1,4 +1,4 @@
-"""Does a molecule keep its character from end to end? See PERSISTENCE.md. python persistence.py PROFILE [alone] LABEL ..."""
+"""Does a molecule keep its character from end to end? See reports/PERSISTENCE.md. python persistence.py PROFILE [alone] LABEL ..."""
 
 import sys
 import warnings

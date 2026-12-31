@@ -6,7 +6,7 @@ python benchmark/gather.py scan                read which basecaller wrote the n
 python benchmark/gather.py draw PROFILE        settle the random order and the sealed part, once, before a read is seen
 python benchmark/gather.py open PROFILE N      fetch open runs in this order until N are of use, and check them all
 python benchmark/gather.py told PROFILE        a third draw of nanopore runs, by what laboratories write about their basecaller
-python benchmark/gather.py list                nanopore-runs.json: every study whose basecaller is known, and what became of it. See FINDING-DATA.md
+python benchmark/gather.py list                nanopore-runs.json: every study whose basecaller is known, and what became of it. See reports/FINDING-DATA.md
 python benchmark/gather.py show                what became of every run
 """
 
@@ -36,9 +36,8 @@ import pysam
 
 import alleles
 import catalogue
-import haploid
 
-FILE = Path(__file__).with_name("gathered.json")
+FILE = Path(__file__).parent / "records/gathered.json"
 HOME = Path("data/gather")
 SEED = "mimik-2"
 SEALED, OPEN = 60, 120
@@ -340,7 +339,7 @@ NAMED = re.compile(r"r10\.?4\.?1?[\w.]*?_(sup|hac)[@_ -]*v?(\d\.\d)", re.I)
 NUMBER = re.compile(r"\b(?:sup|super[- ]?accura\w+|hac)\b[^|.;]{0,40}?v?\.?\s?(5\.[02]|4\.[123])(?:\.0)?\b|(?:sup|hac)[@_-]?v?(5\.[02]|4\.[123])", re.I)
 FILED = re.compile(r"bm(?:dna_r10\.4\.1_e8\.2_400bps_)?v?(\d\.\d)\.\d[._](sup|hac)(?![a-z])", re.I)   # as in x.dorado0.8.2.bm5.0.0.hac.sim.fastq.gz
 # The basecaller inside the machine counts its versions from 7 and MinKNOW by year and month. What they write is known from laboratories that
-# name both, see FINDING-DATA.md. Other parts of that software have such numbers as well, so the name has to stand right before.
+# name both, see reports/FINDING-DATA.md. Other parts of that software have such numbers as well, so the name has to stand right before.
 INSIDE = re.compile(r"dorado(?:[ _-]?(?:basecall(?:er|ing)?|server|version|model|for[ _-]promethion))*[ _:(,-]*v?\.?\s?7\.(\d+)\.\d+", re.I)
 MONTH = re.compile(r"mini?know[^|\d]{0,60}v?\.?\s?25\.05\b", re.I)
 TOOL = re.compile(r"dorado[^|;\d]{0,40}?v?\.?\s?(\d+)\.(\d+)", re.I)
@@ -794,17 +793,17 @@ def look(bam, ref, paired, most=60_000, copies=False):
         share = min(1.0, DEPTH * sum(map(len, ref.values())) / max(1, total))
         for n, seq in ref.items():
             some = [r for r in f.fetch(n) if zlib.crc32(r.query_name.encode()) < share * 2**32]
-            seen[n] = haploid.tally(some, len(seq)), confident(some, len(seq))
+            seen[n] = catalogue.tally(some, len(seq)), confident(some, len(seq))
     good, thin, differ, mixed, sites, shares, doubt = {}, 0, 0, 0, 0, [], {}
     for n, seq in ref.items():
         all_, alone = seen.pop(n)
-        good[n] = np.frombuffer(haploid.agrees(all_, seq, 0.25, *LEAST[paired]), np.uint8) == 1
+        good[n] = np.frombuffer(catalogue.agrees(all_, seq, 0.25, *LEAST[paired]), np.uint8) == 1
         want = CODE[np.frombuffer(seq.encode(), np.uint8)]
         depth = all_[:, :, :5].sum(2)
         if copies:
             shares.append(alleles.places(alone, want))
             some = alleles.strict(alone, (depth.sum(0), (all_[:, :, 4] + all_[:, :, 5]).sum(0)), want, stretches(want))
-            doubt[n] = np.convolve(some, np.ones(2 * haploid.FLANK + 1), "same") > 0.5
+            doubt[n] = np.convolve(some, np.ones(2 * catalogue.FLANK + 1), "same") > 0.5
         alone[:, np.flatnonzero(want < 4), want[want < 4]] = 0
         ok = (depth.min(0) >= LEAST[paired][0]) & (depth.sum(0) >= LEAST[paired][1]) & (want < 4)
         thin, sites = thin + int((~ok).sum()), sites + len(seq)
@@ -865,7 +864,7 @@ def windows(folder, ref, run, paired):
     free = [(n, a) for n, s in ref.items() for a in range(0, len(s) - span + 1, span)] or [(n, 0) for n in ref]
     for i in rng.permutation(len(free))[:count]:
         places.append((free[i][0], free[i][1], min(len(ref[free[i][0]]), free[i][1] + span)))
-    texts, small = {}, folder / "small"
+    texts = {}
     with pysam.AlignmentFile(str(folder / "map.bam")) as f:
         for n, a, b in places:
             for r in f.fetch(n, a, b):
@@ -890,7 +889,7 @@ def aligned(folder, profile, files, run):
 
 
 def second(row, folder, ref, paired, seen, profile):
-    """Judges a run again that looks like a mixture, if its organism may hold several copies of its genome. See ALLELES.md."""
+    """Judges a run again that looks like a mixture, if its organism may hold several copies of its genome. See reports/ALLELES.md."""
     if row.get("group") not in COPIES or "kept" in seen or "refused" in seen or seen.get("differ", 0) <= DIFFER and seen.get("mixed", 0) <= MIXED:
         return False
     more, good = look(folder / "map.bam", ref, paired, copies=True)

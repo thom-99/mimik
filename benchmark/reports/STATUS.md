@@ -1,4 +1,6 @@
-# Status
+# Notes of the development until 29 December 2026
+
+Kept as it was written. Scripts, documents and panels named here are in the history of the repository, at the commit `c25b4d7`.
 
 Milestone one's audit and rules follow further down. This first part describes the tool. All results in this document are development evidence, not a validation.
 
@@ -144,7 +146,7 @@ Each step is small, but all five go the same way. Revio stays twice as far from 
 
 ### Result of the study on whole reads
 
-All ten models were trained again. *Unseen runs* is the mean score over all characteristics of a run, on runs that no training saw. Lower is better. For comparison, the average of the other real runs scores 0.86 to 1.02 on a run left out. Better and worse count only what is more than luck. Every number, by run, is in [STUDY.md](STUDY.md).
+All ten models were trained again. *Unseen runs* is the mean score over all characteristics of a run, on runs that no training saw. Lower is better. For comparison, the average of the other real runs scores 0.86 to 1.02 on a run left out. Better and worse count only what is more than luck. Every number, by run, is in STUDY.md.
 
 | Profile | Unseen runs, before | after | after, as a run of its own | Unseen runs | Relationships better / worse / luck | Properties of a run better / worse / luck | Still more than 1.5 times as far as two real runs |
 |---|---:|---:|---:|---:|---|---|---|
@@ -207,7 +209,7 @@ Only one thing was changed at a time. Other training runs means another choice o
 - **Which runs a model learns from matters most**, on both platforms. One set of runs is not enough to judge a platform.
 - **The training seed does nothing on MiSeq.** On HAC it moves the classifier by 0.023, and little else. The loss on errors moves by up to 4%.
 - **One simulated set of long reads is a noisy measurement.** It holds a few thousand reads, so another simulation seed alone moves its properties by a third of the spread between real flow cells. Four sets per model halve that. For MiSeq one set is enough.
-- These numbers decide in [STUDY.md](STUDY.md) which changes are more than luck: those above two standard errors of the difference. MiSeq stands in for the other short-read platforms and HAC for the other long-read ones.
+- These numbers decide in STUDY.md which changes are more than luck: those above two standard errors of the difference. MiSeq stands in for the other short-read platforms and HAC for the other long-read ones.
 
 **Long reads: a bad seed costs realism.** ONT SUP, same reads, same program, judged by flow cells that no training saw. Eight simulations of each seed and four of the model before the GC effect:
 
@@ -799,7 +801,7 @@ Every change here leaves all output byte for byte the same. The compressed reads
 
 ### Every use of HG002
 
-[hg002.tsv](hg002.tsv) lists 22 scorings since the network was built, seven of them the final scores of this round and one the repeat of HiSeq 2500. [lab.tsv](lab.tsv) lists those of HG004 and of runs from other labs. Before that, HiSeq 2500 was scored about five times (12 and 11 of 26), Sequel II twice (21 and 21 of 25). HG002 scores were seen between model versions, so they are not an untouched test. Every change was chosen for a reason found on HG005.
+[hg002.tsv](../records/hg002.tsv) lists 22 scorings since the network was built, seven of them the final scores of this round and one the repeat of HiSeq 2500. [lab.tsv](../records/lab.tsv) lists those of HG004 and of runs from other labs. Before that, HiSeq 2500 was scored about five times (12 and 11 of 26), Sequel II twice (21 and 21 of 25). HG002 scores were seen between model versions, so they are not an untouched test. Every change was chosen for a reason found on HG005.
 
 - The first HiSeq score of the network was 6 of 26. Competitors had learned from an older, cleaner set of reads. All tools now share one set.
 - InSilicoSeq once scored 3 of 26 because this benchmark fed it shortened reads. The fair figure is 9.
@@ -808,7 +810,7 @@ Every change here leaves all output byte for byte the same. The compressed reads
 
 - Nanopore error rates were first reported as nearly right by the trainer's own count. After alignment they were 12% too low. That is fixed.
 - The first NovaSeq 6000 training set was mapped with the HiFi settings. Training refused it, so no result was affected. It was rebuilt.
-- Two public runs chosen for NovaSeq X and MiSeq training had fragments of about 100 and 160 bases, so most of their reads end in adapter. They were replaced after the first NovaSeq X score showed 31% adapter reads. That score stays in [lab.tsv](lab.tsv). It also showed that Mimik always wrote TruSeq adapters. It now learns them.
+- Two public runs chosen for NovaSeq X and MiSeq training had fragments of about 100 and 160 bases, so most of their reads end in adapter. They were replaced after the first NovaSeq X score showed 31% adapter reads. That score stays in [lab.tsv](../records/lab.tsv). It also showed that Mimik always wrote TruSeq adapters. It now learns them.
 - The seven-measure score of HAC on HG002 was partly luck. Its single training cell was as error-rich as the HG002 cells. Five cells are better on a held-out cell and score 0 on HG002.
 - I had first given 2,250 wrong bases per Mb for the original NovaSeq 6000 flow cell beside about 3,300 for two others. Counted the same way it is about 2,500.
 - Two Revio runs from Baylor still held a 16-base sample barcode at both ends of every read. The first several-run models learned it. It was found before HG002 was scored, the barcodes were cut and those models trained again.

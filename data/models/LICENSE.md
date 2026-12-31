@@ -10,4 +10,4 @@ The [MIT licence](../../LICENSE) of this project covers its code. **It does not 
 
 Changes made to the Oxford Nanopore data: Mimik was trained on a part of the reads. The models hold learned numbers and no reads. `ont-r10-sup` also learned from public runs of other laboratories.
 
-`mimik models --info NAME` and [benchmark/models.json](../../benchmark/models.json) name the reads behind each model. The public archives set no licence of their own for these runs, so ask the source if your use needs certainty.
+`mimik models --info NAME` and [benchmark/models.json](../../benchmark/records/models.json) name the reads behind each model. The public archives set no licence of their own for these runs, so ask the source if your use needs certainty.

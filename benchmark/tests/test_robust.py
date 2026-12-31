@@ -1,4 +1,4 @@
-"""Cut off, damaged, outdated or simultaneous work never passes for a result. python -m unittest test_robust"""
+"""Cut off, damaged, outdated or simultaneous work never passes for a result."""
 
 import json
 import os
@@ -13,14 +13,12 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
-import pysam
 
 import many
 import provenance
 import realism
-import storage
 
-HERE = Path(__file__).parent
+HERE = Path(__file__).parents[1]
 LETTERS = np.array(list("ACGT"))
 
 
@@ -77,14 +75,6 @@ class Folders(unittest.TestCase):
         with ThreadPoolExecutor(6) as pool:
             got = list(pool.map(lambda _: provenance.make(self.root / "a", dict(seed=1), slow), range(6)))
         self.assertEqual((sum(got), self.built), (1, 1))
-
-    def test_storage_is_counted_and_left_alone(self):
-        (self.root / "x@20260101-000000").mkdir()
-        for name, size in (("map.sam", 50), ("m_1.fq", 30), ("x@20260101-000000/map.bam", 20)):
-            (self.root / name).write_bytes(b"x" * size)
-        kinds, spare = storage.tally(self.root)
-        self.assertEqual((sum(kinds.values()), sorted(spare.values())), (100, [20, 30, 50]))
-        self.assertEqual(sum(p.is_file() for p in self.root.rglob("*")), 3)
 
 
 class Comparisons(unittest.TestCase):

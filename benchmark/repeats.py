@@ -4,7 +4,7 @@ python benchmark/repeats.py add TRAINFOLDER PANEL MODEL=OUT...   gives models th
 python benchmark/repeats.py gap PANEL FOLDER...                  wrong lengths in simulated reads against the real ones of data/panel/PANEL
 
 A sample may differ from the reference, and its two copies from each other. So every place has one or two true lengths and every class
-of length one habit of the machine, and both are found in turns. See REPEATS.md.
+of length one habit of the machine, and both are found in turns. See reports/REPEATS.md.
 """
 import collections
 import gzip

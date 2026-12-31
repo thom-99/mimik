@@ -1,4 +1,4 @@
-"""Does a sample hold several copies of its genome, a second strain, or neither? Told by the shares of the other letter. See ALLELES.md."""
+"""Does a sample hold several copies of its genome, a second strain, or neither? Told by the shares of the other letter. See reports/ALLELES.md."""
 
 import numpy as np
 from scipy.special import betaln, gammaln

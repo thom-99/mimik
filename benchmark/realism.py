@@ -4,40 +4,23 @@ Every set went through the same mapping. Molecules are described by their sequen
 it together. A classifier learns on some stretches of the genome and is judged on others, so it never meets the same molecule,
 nor one that overlaps it. Only places count where both sets have molecules and most bases can be judged. Otherwise a simulator
 that covers a reference evenly would be found out by where its reads lie: pieces of a genome are cut with margins in which no
-real read lies. Names, order and file format are never seen. Controls tell what the numbers mean:
-
-real/real      two real runs. No simulator can be asked to do better than this
-halves         two random halves of one real run. Must be 0.5, otherwise the test itself is unfair
-shuffled       the same molecules with random labels. Must be 0.5, otherwise something leaks
-moved quality  real reads whose qualities were shifted along the read. Must be found, otherwise the test is blind
-
-pixi run realism PANEL [TOOL ...]     judge a panel
-pixi run realism summary PANEL ...    one verdict for the panels of all genomes of a platform
+real read lies. Names, order and file format are never seen.
 """
 
 import hashlib
-import json
-import sys
-import warnings
 import zipfile
 import zlib
-from concurrent.futures import ProcessPoolExecutor
-from itertools import product
 from pathlib import Path
 
 import numpy as np
 import pysam
-from scipy.stats import rankdata, t as student
+from scipy.stats import rankdata
 
-from fidelity import split, together
-from provenance import HERE, aside, replace, sha
+from provenance import HERE, replace, sha
 
-PANELS = Path("data/panel")
 STRETCH = 50_000
 MOST = 6000  # molecules of each set, more change the area by less than runs differ
 GROUPS = ("sequence", "quality", "alignment", "all")
-# An area this much above that of real runs still counts as close. Judged by whole runs, of which some are needed.
-MARGIN, LEVEL, FEWEST = 0.05, 0.05, 4
 PARTS = 10
 CODE = np.full(256, 4, np.uint8)
 CODE[[65, 67, 71, 84]] = range(4)
@@ -248,120 +231,3 @@ def tell(a, b, sizes, group="all", seed=1, shuffled=False, repeats=200, judge=No
     weighted = areas(out, y)
     draws = [weighted(np.bincount(rng.integers(0, len(blocks), len(blocks)), minlength=len(blocks))[index].astype(float)) for _ in range(repeats)]
     return dict(auc=weighted(), low=float(np.quantile(draws, 0.025)), high=float(np.quantile(draws, 0.975)), molecules=int(n), blocks=len(blocks), classifier=max(set(used), key=used.count))
-
-
-def halves(set_, seed=1):
-    x, p = set_
-    order = np.random.default_rng(seed).permutation(len(p))
-    parts = order[: len(p) // 2], order[len(p) // 2:]
-    return [([g[np.sort(i)] for g in x], p[np.sort(i)]) for i in parts]
-
-
-def shifted(source, target):
-    """Real reads whose qualities moved half a read further. Every quality value stays, their link to errors is gone."""
-    with pysam.AlignmentFile(str(source)) as a, pysam.AlignmentFile(str(target), "w", template=a) as b:
-        for r in a:
-            if not r.is_secondary and not r.is_supplementary and r.query_qualities is not None:
-                q = list(r.query_qualities)
-                r.query_qualities = q[len(q) // 2:] + q[: len(q) // 2]
-                b.write(r)
-
-
-def panel(name, tools=()):
-    warnings.filterwarnings("ignore")
-    root = PANELS / name
-    info = json.loads((root / "panel.json").read_text())
-    with pysam.FastxFile(str(root / "ref.fa")) as f:
-        text = {r.name: r.sequence.upper() for r in f}
-    ref = {n: CODE[np.frombuffer(s.encode(), np.uint8)] for n, s in text.items()}
-    data, mask = np.frombuffer((root / "mask.bin").read_bytes(), np.uint8) if (root / "mask.bin").exists() else None, {}
-    for n, s in ref.items():
-        mask[n], data = (data[:len(s)] == 1, data[len(s):]) if data is not None else (np.ones(len(s), bool), None)
-    sizes, paired = [len(s) for s in ref.values()], info["preset"] == "sr"
-    simulated = [*info["baselines"], *sorted(p.name for p in root.glob("candidate-*") if "@" not in p.name)]
-    simulated = [n for n in simulated if (root / n / "map.sam").exists() and (not tools or n.removeprefix("candidate-").rsplit("-", 1)[0] in tools)]
-    book = json.loads(Path(__file__).with_name("manifest.json").read_text())
-    judged, calibration, _ = split(info["real"], book["runs"] + [dict(run=r[0], part=r[3]) for d in book["draws"].values() for r in d["runs"]])
-    first = judged[0]
-    (root / "moved").mkdir(exist_ok=True)
-    shifted(root / first / "map.sam", root / "moved/map.sam")
-    names = [*info["real"], *simulated, "moved"]
-    with ProcessPoolExecutor(4) as pool:
-        sets = dict(zip(names, pool.map(load, [root / n for n in names], *([x] * len(names) for x in (ref, mask, paired)))))
-    moved = sets["moved"]
-    out = []
-
-    def add(kind, a, b, x, y, groups=GROUPS, **more):
-        for g in groups:
-            out.append(dict(kind=kind, a=a, b=b, features=g, **tell(x, y, sizes, g, **more)))
-            print(kind, a, b, g, f"{out[-1]['auc']:.3f} ({out[-1]['low']:.3f} to {out[-1]['high']:.3f})", out[-1]["classifier"], flush=True)
-    one, two = halves(sets[first])
-    add("halves", first, first, one, two)
-    add("moved quality", first, "moved", sets[first], moved)
-    for a, b in product(calibration, judged):
-        add("real/real", a, b, sets[a], sets[b], GROUPS if len(calibration) < 3 else ("all",))
-    for s, r in product(simulated, judged):
-        add("simulated", s, r, sets[s], sets[r], GROUPS if r == first else ("all",))
-    if simulated:
-        add("shuffled", first, simulated[-1], sets[first], sets[simulated[-1]], shuffled=True)
-    aside(root / "realism.json", "judged again")
-    (root / "realism.json").write_text(json.dumps(out, indent=1))
-    return out
-
-
-def closer(tables, tool, margin=MARGIN, level=LEVEL):
-    """Is a tool as hard to tell from the judged runs as other real runs are? For every judged run, the mean area of the tool
-    minus the mean area of the calibration runs of the same genome. Judged runs are the units, and every run is left out once.
-    `tables` holds the rows of one panel for each genome."""
-    ours, theirs = [], []
-    for rows in tables:
-        rows = [r for r in rows if r["features"] == "all"]
-        judged = sorted({r["b"] for r in rows if r["kind"] == "simulated"})
-        others = sorted({r["a"] for r in rows if r["kind"] == "real/real"})
-        real = {(r["a"], r["b"]): r["auc"] for r in rows if r["kind"] == "real/real"}
-        ours += [np.mean([r["auc"] for r in rows if r["kind"] == "simulated" and r["b"] == j and r["a"].removeprefix("candidate-").rsplit("-", 1)[0] == tool]) for j in judged]
-        theirs.append([[real[c, j] for j in judged] for c in others])
-    if not any(theirs):
-        return dict(verdict="description", why="no other real run to compare with", mean=float(np.mean(ours)), real=None)
-    theirs, ours = together(theirs), np.array(ours)
-    if min(theirs.shape) < FEWEST:
-        return dict(verdict="inconclusive", why=f"{theirs.shape[1]} judged and {theirs.shape[0]} calibration runs, {FEWEST} of each are needed", mean=float(ours.mean()), real=float(np.nanmean(theirs)))
-
-    def value(a, b):
-        some = (~np.isnan(b)).any(0)
-        return (a[some] - np.nanmean(b[:, some], 0)).mean()
-    spread = lambda x: (len(x) - 1) / len(x) * ((x - x.mean()) ** 2).sum()
-    x = spread(np.array([value(np.delete(ours, j), np.delete(theirs, j, 1)) for j in range(len(ours))]))
-    y = spread(np.array([value(ours, np.delete(theirs, i, 0)) for i in range(len(theirs))]))
-    df = (x + y) ** 2 / max(1e-300, x * x / (len(ours) - 1) + y * y / (len(theirs) - 1))
-    middle, half = value(ours, theirs), student.ppf(1 - level, df) * np.sqrt(x + y)
-    verdict = "as close" if middle + half < margin else "further" if middle - half > margin else "inconclusive"
-    return dict(verdict=verdict, extra=float(middle), low=float(middle - half), high=float(middle + half), mean=float(ours.mean()), real=float(np.nanmean(theirs)), runs=list(theirs.shape[::-1]))
-
-
-def sound(rows):
-    """Whether the controls came out as they must. A result counts only then."""
-    bad = [f"{r['kind']} {r['features']}: {r['auc']:.3f}" for r in rows if r["kind"] in ("halves", "shuffled") and not r["low"] - 0.02 <= 0.5 <= r["high"] + 0.02]
-    # Shifted qualities can only be seen where qualities and errors are looked at together, or where quality falls along the read.
-    bad += [f"moved quality all: {r['auc']:.3f}" for r in rows if r["kind"] == "moved quality" and r["features"] == "all" and r["low"] < 0.6]
-    return bad
-
-
-def summary(names):
-    """Verdicts over the panels of all genomes of a platform."""
-    tables = [json.loads((PANELS / n / "realism.json").read_text()) for n in names]
-    failed = [f"{n}: {x}" for n, t in zip(names, tables) for x in sound(t)]
-    tools = sorted({r["a"].removeprefix("candidate-").rsplit("-", 1)[0] for t in tables for r in t if r["kind"] == "simulated"})
-    lines = ["| Tool | Area, tool against real | Area, real against real | Further away than a real run by (90% interval) | Verdict |", "|---|---:|---:|---|---|"]
-    for t in tools:
-        c = closer(tables, t)
-        lines.append(f"| {t} | {c['mean']:.3f} | {'-' if c['real'] is None else f"{c['real']:.3f}"} | " + (f"{c['extra']:+.3f} ({c['low']:+.3f} to {c['high']:+.3f})" if "extra" in c else c["why"]) + f" | {c['verdict']} |")
-    return "\n".join([*lines, "", "Controls hold" if not failed else "Controls fail, so nothing above counts: " + "; ".join(failed)])
-
-
-if __name__ == "__main__":
-    if sys.argv[1] == "summary":
-        print(summary(sys.argv[2:]))
-    else:
-        panel(sys.argv[1], sys.argv[2:])
-        print(summary(sys.argv[1:2]))

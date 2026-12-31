@@ -1,4 +1,4 @@
-"""Copied molecules and places that catch many reads, measured on training runs. See TRAPS.md.
+"""Copied molecules and places that catch many reads, measured on training runs. See reports/TRAPS.md.
 
 python benchmark/traps.py measure NAME    counts both in the training runs of a model, writes reads of the model on some of the same
                                           genomes, and keeps in traps.json what the model lacks
@@ -23,7 +23,7 @@ import gather
 import label
 import many
 
-KEPT, OUT = many.HERE / "traps.json", Path("data/traps")
+KEPT, OUT = many.HERE / "records/traps.json", Path("data/traps")
 GENOME, DEPTH, SEED = 2_500_000, 22, 21
 STRENGTHS = np.array([0.1, 0.2, 0.3, 0.45, 0.6, 0.8])      # as in src/illumina/traps.rs
 BINS = [3, 4, 5, 6, 8, 11, 99]                            # molecules that agree

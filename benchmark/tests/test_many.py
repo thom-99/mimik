@@ -1,4 +1,4 @@
-"""Rules of learning from many runs. python -m unittest test_many"""
+"""Rules of learning from many runs."""
 
 import unittest
 from types import SimpleNamespace

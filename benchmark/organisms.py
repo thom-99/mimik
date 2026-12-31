@@ -1,4 +1,4 @@
-"""Does learning from many kinds of organisms help on a kind that a model never saw? The rule is in ORGANISMS.md.
+"""Does learning from many kinds of organisms help on a kind that a model never saw? The rule is in reports/ORGANISMS.md.
 
 python benchmark/organisms.py sets MODEL     training data without every kind in turn, and with all
 python benchmark/organisms.py judge MODEL    models named SEED.mimik in those folders, against the former and the finished one

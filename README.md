@@ -1,14 +1,12 @@
 # Mimik
 
-Mimik learns from real sequencing reads and writes simulated ones that behave alike, for Illumina, PacBio HiFi and nanopore DNA. It is under development. The [final test](benchmark/FINAL-2.md) of 29 December 2026 says how real its reads are, and the [one before](benchmark/FINAL.md) how they compare with those of other simulators. [Status](benchmark/STATUS.md) says what works and what does not work yet. See the [benchmark](benchmark/README.md) for reproduction.
+Mimik learns from real sequencing reads and writes simulated ones that behave alike, for Illumina, PacBio HiFi and nanopore DNA. It is under development. The [final test](benchmark/reports/FINAL-2.md) of 29 December 2026 says how real its reads are, and the [one before](benchmark/reports/FINAL.md) how they compare with those of other simulators. [Status](benchmark/reports/STATUS.md) says what works and what does not work yet. See the [benchmark](benchmark/README.md) for reproduction.
 
-On Linux x86-64 with Pixi and GNU time installed, run from the project root.
+On Linux x86-64 with Pixi installed, run from the project root.
 
 ```sh
 pixi install --locked
-pixi run --locked setup-r
 pixi run --locked test
-pixi run --locked smoke
 ```
 
 Build the tool with `pixi run --locked -e build build`. Then train on a BAM and simulate:
@@ -26,11 +24,11 @@ State: 31 December 2026. Results named here are from development and not from a 
 
 **Done**
 
-- **Varied genomes.** Most models had learned from bacteria or from human cells only. Learning from fungi, archaea and others as well makes reads of organisms that the model never saw a little more real on PacBio Sequel II (a classifier recognises them 87.2% of the time instead of 88.6%, 50% would be guessing), hardly on MiSeq (98.6% instead of 98.7%) and not on NovaSeq 6000. `sequel2-hifi` and `miseq` now learn from them. For NovaSeq X and NextSeq 2000 there are too few public runs to tell. [ORGANISMS.md](benchmark/ORGANISMS.md) has the numbers.
+- **Varied genomes.** Most models had learned from bacteria or from human cells only. Learning from fungi, archaea and others as well makes reads of organisms that the model never saw a little more real on PacBio Sequel II (a classifier recognises them 87.2% of the time instead of 88.6%, 50% would be guessing), hardly on MiSeq (98.6% instead of 98.7%) and not on NovaSeq 6000. `sequel2-hifi` and `miseq` now learn from them. For NovaSeq X and NextSeq 2000 there are too few public runs to tell. [ORGANISMS.md](benchmark/reports/ORGANISMS.md) has the numbers.
 - **Repeats of two letters, such as CACACACA.** Mimik got their length wrong far too seldom. A table of how often a repeat gains or loses whole units closes most of the gap in all four long-read models. Models that you train yourself do not have this table yet.
 - **PacBio models** follow the quality along a read better, and `sequel2-hifi` has learned from varied genomes.
-- **Nanopore SUP** has the table too, and its reads begin more like real ones. Six more laboratories were tried three times and gave no better model, so it still learns from 13. The [report](benchmark/NANOPORE.md) also tells why results of SUP vary so much from one training to the next.
-- **Errors at the same place on Illumina.** In real reads a few places catch many reads, and many molecules are read twice. Mimik did neither. `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000` now have such places in about the right number, and the last two write copies as well. `--copies` turns them on or off for any Illumina model. `novaseq-6000` missed the rule set before by one run of twelve and was switched on all the same. `nextseq-2000-q40` stays as it was, as it did not pass. This does not explain why Illumina reads are too easy for variant callers. [TRAPS.md](benchmark/TRAPS.md) has the numbers.
+- **Nanopore SUP** has the table too, and its reads begin more like real ones. Six more laboratories were tried three times and gave no better model, so it still learns from 13. The [report](benchmark/reports/NANOPORE.md) also tells why results of SUP vary so much from one training to the next.
+- **Errors at the same place on Illumina.** In real reads a few places catch many reads, and many molecules are read twice. Mimik did neither. `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000` now have such places in about the right number, and the last two write copies as well. `--copies` turns them on or off for any Illumina model. `novaseq-6000` missed the rule set before by one run of twelve and was switched on all the same. `nextseq-2000-q40` stays as it was, as it did not pass. This does not explain why Illumina reads are too easy for variant callers. [TRAPS.md](benchmark/reports/TRAPS.md) has the numbers.
 - **Nanopore HAC** did not get better with more data and is no longer offered.
 
 All models but `nextseq-2000-q40` are newer than the sealed final test, so its results are those of the models before them.
@@ -61,11 +59,11 @@ None of this is built or proven. Each idea is kept only if it passes a rule that
 
 Mimik was tested twice on sealed runs that nobody had looked at. A classifier learned to tell two real runs apart, and then had to do the same with a simulated run. The question is whether Mimik's reads lie further from a real run than another real run does.
 
-**Eight of the ten models passed: their reads are as close to a real run as another real run is. Only `nextseq-2000-q40` is still the very version that was tested.** The numbers are distances to a real run, smaller is better. [FINAL-2.md](benchmark/FINAL-2.md) has every number, good and bad.
+**Eight of the ten models passed: their reads are as close to a real run as another real run is. Only `nextseq-2000-q40` is still the very version that was tested.** The numbers are distances to a real run, smaller is better. [FINAL-2.md](benchmark/reports/FINAL-2.md) has every number, good and bad.
 
 | Model | Between two real runs | Mimik | Verdict |
 |---|---:|---:|---|
-| `novaseq-6000` | | | as close, in the [first test](benchmark/FINAL.md), by another measure |
+| `novaseq-6000` | | | as close, in the [first test](benchmark/reports/FINAL.md), by another measure |
 | `miseq` | 4.31 | 3.12 | as close |
 | `nextseq-2000` | 0.96 | 0.74 | as close |
 | `nextseq-2000-q40` | 0.88 | 0.65 | as close |
@@ -76,8 +74,8 @@ Mimik was tested twice on sealed runs that nobody had looked at. A classifier le
 | `ont-r10-sup`, the model before the present one | 1.48 | 2.06 | none, only three runs could be used. The weakest of these |
 | `sequel2-hifi-20kb` | | | none, too few runs |
 
-- **Nine models were replaced after the test** and not tested on sealed runs since: the four long-read models, `miseq`, and `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000`, which only gained places that catch many reads, and the last two copies ([TRAPS.md](benchmark/TRAPS.md)). In development each came closer to real reads than the one before, `miseq`, `ont-r10-sup` and the last four by little. `ont-r10-sup` learned from 13 laboratories instead of 4. [STAIRCASE.md](benchmark/STAIRCASE.md), [REPEATS.md](benchmark/REPEATS.md), [NANOPORE.md](benchmark/NANOPORE.md) and [ORGANISMS.md](benchmark/ORGANISMS.md) have the numbers.
-- **Nanopore HAC is no longer offered.** A classifier recognised its reads 96% of the time on other laboratories (50% would be guessing), and training twice with more laboratories did not help: real HAC runs of two laboratories differ more than those of most platforms, and only five laboratories with usable public runs were found. [NANOPORE.md](benchmark/NANOPORE.md) has the numbers. You can still train on your own HAC reads.
+- **Nine models were replaced after the test** and not tested on sealed runs since: the four long-read models, `miseq`, and `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000`, which only gained places that catch many reads, and the last two copies ([TRAPS.md](benchmark/reports/TRAPS.md)). In development each came closer to real reads than the one before, `miseq`, `ont-r10-sup` and the last four by little. `ont-r10-sup` learned from 13 laboratories instead of 4. [STAIRCASE.md](benchmark/reports/STAIRCASE.md), [REPEATS.md](benchmark/reports/REPEATS.md), [NANOPORE.md](benchmark/reports/NANOPORE.md) and [ORGANISMS.md](benchmark/reports/ORGANISMS.md) have the numbers.
+- **Nanopore HAC is no longer offered.** A classifier recognised its reads 96% of the time on other laboratories (50% would be guessing), and training twice with more laboratories did not help: real HAC runs of two laboratories differ more than those of most platforms, and only five laboratories with usable public runs were found. [NANOPORE.md](benchmark/reports/NANOPORE.md) has the numbers. You can still train on your own HAC reads.
 - **HiSeq 2500 is no longer offered.** Its model passed as well (2.61, two real runs 3.74), but few laboratories still use the machine. The reports keep its results. You can still train on your own HiSeq reads.
 - **Runs of a platform differ a lot**, most of all on MiSeq. A model of many laboratories writes their average, which lies closer to most runs than they do to each other. It is not a copy of any one of them. For that, train on the run.
 - **All sealed runs were microbes.** On human reads some new models are further away than the former ones: Sequel II (about 2.1 instead of 0.75) and nanopore SUP (1.85 instead of 1.54). For human Sequel II libraries of 15 to 20 kb use `sequel2-hifi-20kb`.
@@ -138,7 +136,7 @@ Models trained from 27 December 2026 on also write what happens rarely, as often
 
 `mimik models` lists the models at hand, and `mimik models --info novaseq-6000` tells where one comes from: instrument, chemistry, basecaller, read lengths, origin and licence of the reads, and known limits. `--info` also takes the path of a `.mimik` file. What nobody recorded is shown as such. Mimik looks into the folders named in `MIMIK_MODELS`, into `models` beside the program and into `data/models` of this project.
 
-`mimik train` fills in what the read groups of the BAM tell. `python benchmark/label.py` adds the entries of `benchmark/models.json` to the models of this project, and `python benchmark/character.py store PROFILE MODEL` the characteristics of its training runs, which `--vary-run` needs.
+`mimik train` fills in what the read groups of the BAM tell. `python benchmark/label.py` adds the entries of `benchmark/records/models.json` to the models of this project, and `python benchmark/character.py store PROFILE MODEL` the characteristics of its training runs, which `--vary-run` needs.
 
 ## Memory, messages and exit codes
 
