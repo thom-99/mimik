@@ -1,6 +1,6 @@
 # Mimik
 
-Mimik learns from real sequencing reads and writes simulated ones that behave alike, for Illumina, PacBio HiFi and nanopore DNA. It is under development. The [final test](benchmark/FINAL-2.md) of 29 December 2026 says how real its reads are, and the [one before](benchmark/FINAL.md) how they compare with those of other simulators. [Status](benchmark/STATUS.md) says what works and what does not work yet. See the [design](mimik-design.md) for scope and the [benchmark](benchmark/README.md) for reproduction.
+Mimik learns from real sequencing reads and writes simulated ones that behave alike, for Illumina, PacBio HiFi and nanopore DNA. It is under development. The [final test](benchmark/FINAL-2.md) of 29 December 2026 says how real its reads are, and the [one before](benchmark/FINAL.md) how they compare with those of other simulators. [Status](benchmark/STATUS.md) says what works and what does not work yet. See the [benchmark](benchmark/README.md) for reproduction.
 
 On Linux x86-64 with Pixi and GNU time installed, run from the project root.
 

@@ -24,6 +24,7 @@ target/
 # Only the finished models are kept, see the end of this file. GitHub refuses files over 100 MB.
 data/*
 results/
+*.pdf
 *.7z
 *.tgz
 *.tar.*
