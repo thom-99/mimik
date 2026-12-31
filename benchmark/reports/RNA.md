@@ -25,3 +25,13 @@ count per transcript follows TPM times what it offers, strand as asked, same rea
 
 **Reads themselves:** the error rate of simulated reads on transcripts lies as near to the real run as on DNA (within the spread of DNA test runs).
 A classifier is reported and does not decide, as it has no earlier RNA result to be held against.
+
+## Second round, written on 31 December 2026 at 23:50 before its runs were fetched
+
+The first test failed in evenness (4 of 12, needed 8) and passed in the other four measures. The cause was found on runs that were already used: the lumps were
+set by the mean unevenness over transcripts, which a few extreme transcripts decide in real runs. The typical real transcript is about half as uneven.
+
+- The measure of what is left is now the **median over transcripts**, and the lumps are set by it.
+- The 12 runs of the first test have served as a test and now teach as well, so 29 runs teach.
+- **12 new runs** test, the next ones in the order that was drawn before any read was seen (6 human, 6 mouse. For mouse on NextSeq 2000 none was left).
+- Measures, rule and correctness checks stay as they are. Both rounds are reported, and there is no third one.
