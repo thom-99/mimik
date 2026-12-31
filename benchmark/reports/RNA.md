@@ -70,3 +70,32 @@ set by the mean unevenness over transcripts, which a few extreme transcripts dec
 - One run of the first test no longer serves: SRR36876266 does not teach, as two thirds of its reads are not human, with bacterial ribosomal RNA among the most
   frequent. So 28 runs teach.
 - Measures, rule and correctness checks stay as they are. Both rounds are reported, and there is no third one.
+
+### Result
+
+| Run | Length: Mimik | other | Letters: Mimik | other | Place: Mimik | other | Evenness: Mimik | other | GC: Mimik | other |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| SRR34554387 | 1.090 | 0.612 | 4.337 | 6.686 | 0.681 | 0.693 | 0.949 | 1.044 | 6.927 | 8.509 |
+| SRR34016256 | 0.423 | 0.311 | 6.184 | 7.117 | 0.279 | 0.401 | 0.101 | 0.224 | 0.431 | 1.447 |
+| SRR36864245 | 0.089 | 0.178 | 1.516 | 3.252 | 0.815 | 1.225 | 0.147 | 0.092 | 0.850 | 2.248 |
+| SRR36737814 | 0.098 | 0.167 | 1.813 | 2.747 | 1.130 | 1.325 | 0.084 | 0.069 | 0.564 | 0.956 |
+| SRR30787386 | 0.611 | 0.744 | 1.852 | 2.540 | 0.295 | 0.645 | 0.121 | 0.051 | 0.648 | 0.825 |
+| SRR34720482 | 0.123 | 0.273 | 2.005 | 3.745 | 0.633 | 0.745 | 0.091 | 0.198 | 0.753 | 2.197 |
+| SRR38588068 | 0.134 | 0.368 | 1.169 | 2.898 | 0.535 | 0.413 | 0.093 | 0.203 | 0.190 | 1.626 |
+| SRR34761023 | 0.148 | 0.230 | 2.025 | 2.900 | 0.448 | 0.716 | 0.009 | 0.150 | 0.493 | 1.133 |
+| SRR38403939 | 0.446 | 0.564 | 1.333 | 3.054 | 0.465 | 0.674 | 0.086 | 0.085 | 0.165 | 0.956 |
+| SRR34713387 | 0.115 | 0.234 | 7.142 | 7.140 | 0.793 | 1.221 | 0.384 | 0.340 | 1.005 | 1.560 |
+| SRR24911581 | 0.331 | 0.208 | 1.529 | 3.745 | 0.173 | 0.541 | 0.103 | 0.110 | 0.228 | 1.626 |
+| SRR29154940 | 0.497 | 0.314 | 1.729 | 3.519 | 0.535 | 0.567 | 0.030 | 0.203 | 0.710 | 2.311 |
+
+| Measure | Mimik closer in | Needed | | First round |
+|---|---:|---:|---|---:|
+| 1. Fragment length | 8 of 12 | 8 | passed, without a run to spare | 9 |
+| 2. Letters at read starts | 11 of 12 | 8 | passed | 10 |
+| 3. Place along the transcript | 11 of 12 | 8 | passed | 11 |
+| 4. Evenness | 7 of 12 | 8 | **failed** by one run (SRR38403939: 0.086 against 0.085) | 4 |
+| 5. GC of fragments | 12 of 12 | 8 | passed | 12 |
+
+The fault of the first round is gone: there Mimik was too uneven in 9 of 12 runs, now it is above the real run in 4 and below it in 8, mostly by about 10%. What is
+left is the difference between real libraries, which an average one cannot follow. The real runs of this round also differ more from each other than those of the
+first (0.174 against 0.064 in the median), which makes the measure easier. So the second result is better, but not by as much as the count alone suggests.

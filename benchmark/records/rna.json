@@ -27,5 +27,17 @@
  {"run": "SRR23468661", "study": "PRJNA935287", "part": "learn", "species": "mouse", "archive": "NextSeq 2000", "instrument": "24563087", "model": "nextseq-2000", "cycles": 101, "strand": "unstranded"},
  {"run": "SRR25951509", "study": "PRJNA1014373", "part": "learn", "species": "mouse", "archive": "NextSeq 2000", "instrument": "VH00611", "model": "nextseq-2000", "cycles": 101, "strand": "reverse", "first": "test"},
  {"run": "SRR33204211", "study": "PRJNA1252115", "part": "learn", "species": "mouse", "archive": "NextSeq 2000", "instrument": "A00261", "model": "novaseq-6000", "cycles": 150, "strand": "unstranded"},
- {"run": "SRR30541652", "study": "PRJNA1156561", "part": "learn", "species": "mouse", "archive": "NextSeq 2000", "instrument": "VH00232", "model": "nextseq-2000", "cycles": 101, "strand": "reverse", "first": "test"}
+ {"run": "SRR30541652", "study": "PRJNA1156561", "part": "learn", "species": "mouse", "archive": "NextSeq 2000", "instrument": "VH00232", "model": "nextseq-2000", "cycles": 101, "strand": "reverse", "first": "test"},
+ {"run": "SRR34554387", "study": "PRJNA1292091", "part": "test", "species": "human", "archive": "NovaSeq 6000", "instrument": "A00199", "model": "novaseq-6000", "cycles": 150, "strand": "reverse"},
+ {"run": "SRR34016256", "study": "PRJNA1278758", "part": "test", "species": "human", "archive": "NovaSeq 6000", "instrument": "A01796", "model": "novaseq-6000", "cycles": 150, "strand": "reverse"},
+ {"run": "SRR36864245", "study": "PRJNA1403782", "part": "test", "species": "mouse", "archive": "NovaSeq 6000", "instrument": "A01927", "model": "novaseq-6000", "cycles": 151, "strand": "unstranded"},
+ {"run": "SRR36737814", "study": "PRJNA1400076", "part": "test", "species": "mouse", "archive": "NovaSeq 6000", "instrument": "LH00659", "model": "novaseq-x", "cycles": 150, "strand": "unstranded"},
+ {"run": "SRR30787386", "study": "PRJNA1101973", "part": "test", "species": "mouse", "archive": "NovaSeq 6000", "instrument": "LH00391", "model": "novaseq-x", "cycles": 150, "strand": "unstranded"},
+ {"run": "SRR34720482", "study": "PRJNA1041452", "part": "test", "species": "human", "archive": "NovaSeq X", "instrument": "LH00324", "model": "novaseq-x-q9", "cycles": 151, "strand": "forward"},
+ {"run": "SRR38588068", "study": "PRJNA1465896", "part": "test", "species": "human", "archive": "NovaSeq X", "instrument": "LH00452", "model": "novaseq-x-q9", "cycles": 150, "strand": "unstranded"},
+ {"run": "SRR34761023", "study": "PRJNA1298338", "part": "test", "species": "mouse", "archive": "NovaSeq X", "instrument": "LH00328", "model": "novaseq-x-q9", "cycles": 150, "strand": "unstranded"},
+ {"run": "SRR38403939", "study": "PRJNA1462702", "part": "test", "species": "mouse", "archive": "NovaSeq X", "instrument": "LH00406", "model": "novaseq-x", "cycles": 150, "strand": "reverse"},
+ {"run": "SRR34713387", "study": "PRJNA1296632", "part": "test", "species": "mouse", "archive": "NovaSeq X", "instrument": "LH00231", "model": "novaseq-x", "cycles": 150, "strand": "reverse"},
+ {"run": "SRR24911581", "study": "PRJNA983405", "part": "test", "species": "human", "archive": "NextSeq 2000", "instrument": "VH00271", "model": "nextseq-2000", "cycles": 101, "strand": "reverse"},
+ {"run": "SRR29154940", "study": "PRJNA1115894", "part": "test", "species": "human", "archive": "NextSeq 2000", "instrument": "VH01521", "model": "nextseq-2000", "cycles": 101, "strand": "reverse"}
 ]

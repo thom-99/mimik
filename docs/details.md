@@ -5,6 +5,7 @@ Everything that is too long for the [README](../README.md): how real the reads a
 - [How real are the reads?](#how-real-are-the-reads)
 - [An average run, or a run of its own](#an-average-run-or-a-run-of-its-own)
 - [Simulating reads](#simulating-reads)
+- [Simulating RNA-Seq reads](#simulating-rna-seq-reads)
 - [Training on your own reads](#training-on-your-own-reads)
 - [Models](#models)
 - [Memory, messages and exit codes](#memory-messages-and-exit-codes)
@@ -83,6 +84,42 @@ Depth and sampling count the same bases: known ones in stretches that hold the s
 The same seed gives the same files at any number of threads.
 
 Models trained from 27 December 2026 on also write what happens rarely, as often as the training reads showed it: errors of the molecule that both Illumina mates share, reads of two molecules joined by accident, adapters left at the ends of long reads, long insertions of short repeats and long deletions. Long reads cover regions of high GC less often, as they do in the training reads. None of it comes from the genome, so a variant caller should not report it. A read in two parts, joined or folded back, lists both origins in the order in which they were read: `ref=chr1:101-900,chr7:51-450 strand=+,-`. Variants that all reads of the training sample share are left out.
+
+## Simulating RNA-Seq reads
+
+`mimik rna` draws fragments from transcripts and reads them with an Illumina model. The machine model is the same as for DNA. What the preparation of an RNA library does to the fragments comes from a library that is built into Mimik.
+
+**How real are they?** On 12 public runs that Mimik had not learned from, the question was whether its reads lie closer to a run than another real run does, in at least 8 of the 12. The [report](../benchmark/reports/RNA.md) has every number, also those of a first round that failed more clearly in evenness.
+
+| What was compared | Mimik closer in | |
+|---|---:|---|
+| Fragment length | 8 of 12 | passed, but only just |
+| Letters at the start of the reads | 11 of 12 | passed |
+| Place along the transcript | 11 of 12 | passed |
+| GC content of the fragments | 12 of 12 | passed |
+| How evenly a transcript is covered | 7 of 12 | **failed by one run** |
+
+**Which transcripts, and how many reads.** The table gives the TPM of each transcript, so its share of the RNA molecules. A long transcript breaks into more fragments than a short one and gets more reads, as in a real run. Transcripts that the table does not name get none. If the table names one that is expressed but missing from the FASTA or GTF, Mimik stops, because table and sequences then belong to different versions. The GTF files of Ensembl keep the version of a transcript apart, and tables with `ENST00000361624.2` fit them too. Mimik takes one table for each run. For two conditions or several replicates, give it one table each.
+
+**Two ways in.** With `--transcriptome`, reads come from the sequences in the FASTA, and their names tell the transcript, the place in it and the direction:
+
+```
+@read_1 tx=ENST00000421017.6:735-885 strand=-
+```
+
+With `--reference` and `--annotation`, Mimik joins the exons itself, and the names tell the place in the genome as well. A read across a splice site has several parts there:
+
+```
+@read_1 tx=ENST00000421017.6:735-885 strand=- genomic=chr15:60351753-60351819,60352383-60352466 gstrand=+
+```
+
+Places count from 1, and both ends belong to the read, as in GTF files. Both ways write the same reads if FASTA and GTF list the same transcripts in the same order. Those of GENCODE do not, so there the reads differ, but not their properties.
+
+**The table of true counts.** `sample.counts.tsv` has one line for each transcript: its length, its TPM, and the number of pairs written from it. With `--annotation` it also names the gene.
+
+**The library.** Fragment lengths, the letters at the ends of fragments, the GC content, the place along the transcript and the unevenness that remains were learned from 28 public runs of human and mouse RNA, one per study. Most of their libraries were primed with short random pieces of DNA, which prefer some letters, so the first bases of the reads are not evenly mixed. They also stick where they do not quite fit, which leaves wrong letters in the first six bases of a read (at the very first base in about 4% of fragments at the 3' end, and 0.6% at the other). By default you get the average library. With `--vary-run`, each seed takes the library of one of these runs, together with a sequencing run of its own.
+
+**What it does not do.** All reads come from the transcripts you give. Real runs also hold reads of introns, of ribosomal RNA, of genes nobody annotated and of poly-A tails. Mimik writes none of them. Transcripts below about 150 bases get too few reads, as the average library rarely has fragments that short. In runs that consist mostly of small RNA this shifts the TPM of all others. There is no RNA mode for long reads, single cells or UMIs, and `mimik train` does not learn from RNA.
 
 ## Training on your own reads
 

@@ -1,6 +1,6 @@
 # Mimik
 
-Mimik simulates sequencing reads that behave like real ones, for Illumina, PacBio HiFi and Nanopore DNA. It can learn from reads you have sequenced yourself and write new ones that imitate them. If you have no reads of your own, it comes with ready-made models of common sequencing machines, so you can start right away.
+Mimik simulates sequencing reads that behave like real ones, for Illumina, PacBio HiFi and Nanopore DNA, and for Illumina RNA-Seq. It can learn from reads you have sequenced yourself and write new ones that imitate them. If you have no reads of your own, it comes with ready-made models of common sequencing machines, so you can start right away.
 
 ## Installation
 
@@ -52,9 +52,25 @@ mimik dna --reference genome.fa --model novaseq-x --coverage 30x --output sample
 
 With an Illumina model you get two files, `sample_R1.fastq.gz` and `sample_R2.fastq.gz`, because paired-end sequencing is the default. If you want single-end reads, add `--ends single` and you will receive a single file, `sample.fastq.gz`. With PacBio and Nanopore models you always get a single file.
 
+## Simulate RNA-Seq reads
+
+For RNA, Mimik needs the sequences of the transcripts, and a table that says how strongly each one is expressed. The results of Salmon (`quant.sf`), Kallisto (`abundance.tsv`) and RSEM (`isoforms.results`) work as they are. So does a table of your own with the columns `transcript_id` and `tpm`, separated by tabs:
+
+```sh
+mimik rna --transcriptome transcripts.fa --expression quant.sf --model novaseq-6000 --reads 10M --output sample
+```
+
+Instead of the transcripts you can give the genome and its annotation. Then each read also tells where in the genome it comes from:
+
+```sh
+mimik rna --reference genome.fa --annotation genes.gtf --expression quant.sf --model novaseq-6000 --reads 10M --output sample
+```
+
+You get the reads, here 10 million pairs, and `sample.counts.tsv` with the true number of pairs of every transcript. This only works with Illumina models. Read 1 runs against the transcript, as in common stranded libraries. For others, add `--strand unstranded` or `--strand forward`.
+
 ## Useful options
 
-These go with `mimik dna`:
+These go with `mimik dna`, and all but the second also with `mimik rna`:
 
 | Option | What it does |
 |---|---|
@@ -66,7 +82,7 @@ These go with `mimik dna`:
 | `--vary-run` | Makes each seed a sequencing run of its own. Useful for many datasets that should differ as real runs do. Needs a ready-made model |
 | `--threads 4`, `--memory 12G` | Limits what Mimik may use |
 
-`mimik dna --help` and `mimik train --help` show all of them. [Details](docs/details.md) explains the finer points, and how real the reads are.
+`mimik dna --help`, `mimik rna --help` and `mimik train --help` show all of them. [Details](docs/details.md) explains the finer points, and how real the reads are.
 
 ## Build it yourself
 
