@@ -1,151 +1,103 @@
 # Mimik
 
-Mimik learns from real sequencing reads and writes simulated ones that behave alike, for Illumina, PacBio HiFi and nanopore DNA. It is under development. The [final test](benchmark/reports/FINAL-2.md) of 29 December 2026 says how real its reads are, and the [one before](benchmark/reports/FINAL.md) how they compare with those of other simulators. [Status](benchmark/reports/STATUS.md) says what works and what does not work yet. See the [benchmark](benchmark/README.md) for reproduction.
+Mimik learns from real sequencing reads and writes simulated ones that behave like them, for Illumina, PacBio HiFi and Nanopore DNA.
 
-On Linux x86-64 with Pixi installed, run from the project root.
+## Installation
 
-```sh
-pixi install --locked
-pixi run --locked test
-```
-
-Build the tool with `pixi run --locked -e build build`. Then train on a BAM and simulate:
+For Linux (x86-64):
 
 ```sh
-target/release/mimik train --reference ref.fa --bam reads.bam --output my.mimik
-target/release/mimik dna --reference genome.fa --model my.mimik --coverage 30x --output sample
+mkdir -p ~/.local
+curl -L https://github.com/thom-99/mimik/releases/latest/download/mimik-linux-x86_64.tar.gz | tar xz -C ~/.local
 ```
 
-To imitate one run of your own, train on its reads. In the final test, 6 to 22 Mb of reads were enough to come clearly closer to the run than the models that then came with Mimik on NovaSeq 6000, NovaSeq X and MiSeq. On HiSeq 2500, nanopore and Revio there was little or no difference. On Sequel II, 6 to 9 Mb were too few, and the model that comes with Mimik was closer. Training needs a region covered 8x or more.
+That's it: type `mimik` to start. Ten ready-made models are included. To update later, run the same two lines again.
 
-## Where the project stands
+**"command not found"?** Run this one time, then open a new terminal. It tells your terminal where Mimik is installed.
 
-State: 31 December 2026. Results named here are from development and not from a sealed test.
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+```
 
-**Done**
+## Basic usage
 
-- **Varied genomes.** Most models had learned from bacteria or from human cells only. Learning from fungi, archaea and others as well makes reads of organisms that the model never saw a little more real on PacBio Sequel II (a classifier recognises them 87.2% of the time instead of 88.6%, 50% would be guessing), hardly on MiSeq (98.6% instead of 98.7%) and not on NovaSeq 6000. `sequel2-hifi` and `miseq` now learn from them. For NovaSeq X and NextSeq 2000 there are too few public runs to tell. [ORGANISMS.md](benchmark/reports/ORGANISMS.md) has the numbers.
-- **Repeats of two letters, such as CACACACA.** Mimik got their length wrong far too seldom. A table of how often a repeat gains or loses whole units closes most of the gap in all four long-read models. Models that you train yourself do not have this table yet.
-- **PacBio models** follow the quality along a read better, and `sequel2-hifi` has learned from varied genomes.
-- **Nanopore SUP** has the table too, and its reads begin more like real ones. Six more laboratories were tried three times and gave no better model, so it still learns from 13. The [report](benchmark/reports/NANOPORE.md) also tells why results of SUP vary so much from one training to the next.
-- **Errors at the same place on Illumina.** In real reads a few places catch many reads, and many molecules are read twice. Mimik did neither. `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000` now have such places in about the right number, and the last two write copies as well. `--copies` turns them on or off for any Illumina model. `novaseq-6000` missed the rule set before by one run of twelve and was switched on all the same. `nextseq-2000-q40` stays as it was, as it did not pass. This does not explain why Illumina reads are too easy for variant callers. [TRAPS.md](benchmark/reports/TRAPS.md) has the numbers.
-- **Nanopore HAC** did not get better with more data and is no longer offered.
+Give Mimik a genome, a sequencing machine and a coverage:
 
-All models but `nextseq-2000-q40` are newer than the sealed final test, so its results are those of the models before them.
+```sh
+mimik dna --reference genome.fa --model novaseq-x --coverage 30x --output sample
+```
 
-**Next**
+You get `sample_R1.fastq.gz` and `sample_R2.fastq.gz`, or a single `sample.fastq.gz` for long reads. The name of each read tells where in the genome it comes from:
 
-1. Depth of Illumina reads, which varies too little from place to place. This may be why they are too easy for variant callers.
-2. PacBio molecules that make more errors than their quality tells, from one end to the other.
-3. A test with variant callers, a third sealed test and a full speed test.
+```
+@read_1 hap=1 ref=chr1:93972-94122 strand=-
+```
 
-**Known weak points:** human reads of models that learned from microbes, and Illumina reads that are spread too evenly over the genome.
+## Detailed usage
 
-## Ideas to test next
+### Choose a machine
 
-None of this is built or proven. Each idea is kept only if it passes a rule that is written down before the test.
+| Model | Machine | Reads | Learned from |
+|---|---|---|---|
+| `novaseq-6000` | Illumina NovaSeq 6000 | up to 2 × 151 | human |
+| `novaseq-x` | Illumina NovaSeq X | up to 2 × 151 | microbes |
+| `novaseq-x-q9` | the same, for runs with quality 9 instead of 12 | up to 2 × 151 | microbes |
+| `nextseq-2000` | Illumina NextSeq 2000 | up to 2 × 151 | microbes |
+| `nextseq-2000-q40` | the same, for runs with best quality 40 instead of 34 | up to 2 × 150 | microbes |
+| `miseq` | Illumina MiSeq | up to 2 × 301 | microbes |
+| `revio-hifi` | PacBio Revio | HiFi | human and microbes |
+| `sequel2-hifi` | PacBio Sequel II and IIe | HiFi | human and many other organisms |
+| `sequel2-hifi-20kb` | PacBio Sequel II, 15 to 20 kb libraries | HiFi | human |
+| `ont-r10-sup` | Nanopore R10.4.1, SUP basecalling | long | human, microbes, plants |
 
-- **Steadier training, first for nanopore SUP.** Copies of a model that are trained on the same data, and differ only in their random start, should be equally good. For PacBio they nearly are. For nanopore SUP their distances from real reads spread by 0.12 (0.03 to 0.04 for PacBio), so with three copies on each side a change below about 0.2 cannot be told from luck. The training now keeps the network as it is after its last step.
-  - *To test:* keep the average of the network over many of the last steps.
-  - *Expected gain:* small. A classifier may recognise SUP reads about 91% of the time instead of 92% (50% would be guessing). The main benefit is that later improvements can be told from luck.
-  - *Known so far:* letting each read come from one of three copies made reads slightly more real in all four comparisons, by 0.02 to 0.05.
-- **Qualities of nanopore SUP that jump less.** In nearly all copies the quality changes too much from one letter to the next, and the copies that do so most are the least real (correlation 0.88 over 18 copies). Whether this is the cause is not known.
-- **More nanopore data, not only more laboratories.** With real reads in place of a model, 19 laboratories represent others no better than 13. Whether a larger total amount of data helps has not been tested.
-- **Runs that were refused but might be rescued.** Of 577 runs that were checked, 275 were refused, none of them for its number of errors. For up to 76 the reason can be debated: the machine failed in a few cycles (38), which could be left out while the rest of the run is kept; there were too few reads or the genome was too large (23); or most reads ran into the adapter (15).
-- **Runs that now only judge.** Up to eight good runs of each model are held back to judge it. They could teach as well once a recipe is settled.
-- **Matching one laboratory.** Real nanopore laboratories differ from each other about as much as Mimik's reads differ from them, so no general model can match them all. `mimik train --start` already learns from a user's own reads and helps most when these are few (see below). *To test:* the same for the present nanopore SUP recipe, with three copies, as luck in the training weighs most there.
+`mimik models` shows this list in the terminal. `mimik models --info novaseq-x` tells more about one model, such as where its reads came from and what it is not good at.
 
-## How real are the reads?
+### Adjust the simulation
 
-Mimik was tested twice on sealed runs that nobody had looked at. A classifier learned to tell two real runs apart, and then had to do the same with a simulated run. The question is whether Mimik's reads lie further from a real run than another real run does.
+| Option | What it does |
+|---|---|
+| `--reference a.fa b.fa` | Takes one FASTA for each haplotype. They share the coverage |
+| `--seed 1` | Gives the same reads every time |
+| `--vary-run` | Makes each seed a sequencing run of its own, instead of an average run |
+| `--read-length 100` | Writes shorter reads (Illumina) |
+| `--copies 0.1` | Sets the share of read pairs that are duplicates (Illumina) |
+| `--threads 4`, `--memory 12G` | Limits what Mimik may use |
 
-**Eight of the ten models passed: their reads are as close to a real run as another real run is. Only `nextseq-2000-q40` is still the very version that was tested.** The numbers are distances to a real run, smaller is better. [FINAL-2.md](benchmark/reports/FINAL-2.md) has every number, good and bad.
+Simulating one dataset? Leave `--vary-run` out, as the average run is closer to real ones. Use it when you simulate many datasets that should differ from each other, as real runs do.
 
-| Model | Between two real runs | Mimik | Verdict |
-|---|---:|---:|---|
-| `novaseq-6000` | | | as close, in the [first test](benchmark/reports/FINAL.md), by another measure |
-| `miseq` | 4.31 | 3.12 | as close |
-| `nextseq-2000` | 0.96 | 0.74 | as close |
-| `nextseq-2000-q40` | 0.88 | 0.65 | as close |
-| `novaseq-x` | 1.06 | 0.74 | as close |
-| `novaseq-x-q9` | 0.96 | 0.71 | as close |
-| `revio-hifi` | 1.56 | 1.35 | as close |
-| `sequel2-hifi` | 1.97 | 2.01 | as close |
-| `ont-r10-sup`, the model before the present one | 1.48 | 2.06 | none, only three runs could be used. The weakest of these |
-| `sequel2-hifi-20kb` | | | none, too few runs |
+### Train on your own reads
 
-- **Nine models were replaced after the test** and not tested on sealed runs since: the four long-read models, `miseq`, and `novaseq-x`, `novaseq-x-q9`, `nextseq-2000` and `novaseq-6000`, which only gained places that catch many reads, and the last two copies ([TRAPS.md](benchmark/reports/TRAPS.md)). In development each came closer to real reads than the one before, `miseq`, `ont-r10-sup` and the last four by little. `ont-r10-sup` learned from 13 laboratories instead of 4. [STAIRCASE.md](benchmark/reports/STAIRCASE.md), [REPEATS.md](benchmark/reports/REPEATS.md), [NANOPORE.md](benchmark/reports/NANOPORE.md) and [ORGANISMS.md](benchmark/reports/ORGANISMS.md) have the numbers.
-- **Nanopore HAC is no longer offered.** A classifier recognised its reads 96% of the time on other laboratories (50% would be guessing), and training twice with more laboratories did not help: real HAC runs of two laboratories differ more than those of most platforms, and only five laboratories with usable public runs were found. [NANOPORE.md](benchmark/reports/NANOPORE.md) has the numbers. You can still train on your own HAC reads.
-- **HiSeq 2500 is no longer offered.** Its model passed as well (2.61, two real runs 3.74), but few laboratories still use the machine. The reports keep its results. You can still train on your own HiSeq reads.
-- **Runs of a platform differ a lot**, most of all on MiSeq. A model of many laboratories writes their average, which lies closer to most runs than they do to each other. It is not a copy of any one of them. For that, train on the run.
-- **All sealed runs were microbes.** On human reads some new models are further away than the former ones: Sequel II (about 2.1 instead of 0.75) and nanopore SUP (1.85 instead of 1.54). For human Sequel II libraries of 15 to 20 kb use `sequel2-hifi-20kb`.
-- **`nextseq-2000-q40` and `novaseq-x-q9`** are for runs whose machines write other quality values than those of `nextseq-2000` and `novaseq-x`.
-- **Before you judge a variant caller with these reads:** NovaSeq 6000 reads were too easy for bcftools, and Sequel II reads gave twice as many false indels as real ones.
+Mimik can also learn from your own data. Align your reads to their genome, then:
 
-Sort the BAM by coordinate for training. It then needs about 1.2 bytes per reference base and up to 0.6 GB (Illumina) or 3.1 GB (long reads) for the reads it learns from, so about 4 and 7 GB for a human genome. Unsorted BAMs take 8 to 16 bytes more for every base near a read. Mimik stops with a message when the memory does not suffice.
+```sh
+mimik train --reference ref.fa --bam reads.bam --output my.mimik
+mimik dna --reference genome.fa --model my.mimik --coverage 30x --output sample
+```
 
-Every training starts from the same random numbers, so the same reads give the same model. `--seed 2` gives another one. For short reads they are equally good. For long reads chance matters: models of three seeds differed by up to 7% in how well they foresaw an unseen run, and the worst one also wrote less realistic reads. The long-read models here are the best of three by that measure, but for `ont-r10-sup`, where it did not tell a good model from a bad one, and `mimik models --info` tells the seed. `--budget 2` lets the network learn from twice as many places, which takes twice as long. The summary and `mimik models --info` tell what the network saw.
+- Part of the genome has to be covered at least 8x.
+- Sort the BAM by coordinate, which saves a lot of memory.
+- If Mimik asks for the platform, add `--platform illumina`, `pacbio` or `nanopore`.
+- Only a few reads? Add `--start` and a ready-made model of the same platform, such as `--start novaseq-x`.
 
-`--start data/models/revio-hifi.mimik` lets a training begin with what a ready-made model knows, instead of from nothing. The model has to be of the same platform and know the quality values of your reads, or Mimik says why not. It was tested on 19 runs that the ready-made models had not learned from, judged on reads left out of the training. The numbers are average distances to the run, smaller is better:
+### Know the limits
 
-| Reads to learn from | Runs | Ready-made model, not trained | Trained from nothing | Trained with `--start` | `--start` better in |
-|---|---:|---:|---:|---:|---:|
-| Illumina, about 2 Mb | 10 | 1.14 | 0.84 | 0.39 | 10 of 10 |
-| Illumina, 12,000 pairs | 12 | 1.25 | 0.34 | 0.29 | 11 of 12 |
-| Illumina, 120,000 pairs | 12 | 1.25 | 0.29 | 0.26 | 8 of 12 |
-| Long reads, 3 to 7 Mb of one region | 6 | 1.54 | 1.36 | 0.97 | 6 of 6 |
-| Long reads, all at hand, up to 80 Mb | 7 | 1.60 | 0.84 | 0.76 | 4 of 7 |
+- Models that learned only from microbes were not tested on human reads.
+- Illumina reads are spread too evenly over the genome. In our test, NovaSeq 6000 reads were too easy for the variant caller bcftools.
+- PacBio Sequel II reads gave about twice as many false indels as real ones.
 
-So use it when you have few reads. With many it hardly matters. In one of the nanopore runs with 8 Mb spread thinly over the whole genome, any training made things worse than the ready-made model, with `--start` most of all. NovaSeq 6000 and Sequel II of 20 kb were not tested, as every run at hand had served for their models.
+[Details](docs/details.md) has the test results, the finer points of each option and what comes next. The [test bench](benchmark/README.md) shows how Mimik is tested.
 
-`--read-length` writes shorter Illumina reads, any length up to the longest that the model learned. A shorter read is the beginning of the longest one.
+### Build it yourself
 
-`--copies 0.1` makes a tenth of the Illumina read pairs copies of the pair before them, as real machines read some molecules twice. The name of such a read ends with `copy=` and the name of the first one. Real NovaSeq and NextSeq runs have 0.08 to 0.16 in the median, and 0.006 to 0.45 in single runs. By default only `nextseq-2000` and `novaseq-6000` write copies (0.16 each). Use `--copies 0` for none.
+You need Git and [Pixi](https://pixi.sh).
 
-Depth and sampling count the same bases: known ones in stretches that hold the shortest usable read. That is the read length for Illumina, and for long reads the shortest read of the model or 1,000 bases, whichever is less. Every such stretch gets the depth asked for, also in references of many short pieces. Only the ends of a piece stay a little thinner. Letters other than A, C, G and T count as unknown and end a stretch. Mimik says how many sequences and bases it leaves out, and warns from 1% on. It writes at least one read, and warns when the depth differs from the one asked for by more than 5%.
-
-The same seed gives the same files at any number of threads.
-
-## An average run, or a run of its own
-
-Real sequencing runs differ, and `mimik dna` offers two ways to deal with that:
-
-- **By default every simulation is the average of the runs that the model learned from.** Another seed gives other reads of the same typical run. Use this for a single dataset, for teaching and for comparing tools.
-- **`--vary-run` makes every seed a sequencing run of its own.** Its share of good and poor reads, its errors, its fragments or read lengths and how coverage follows GC are drawn together, so a run of poor quality also has more errors, as in the training runs. Use it when you simulate many datasets and their variation matters, such as when you ask how much a result changes from run to run.
-
-How much do simulated runs differ from each other? 100% is as much as two real runs do. Every run lies on another genome, which adds a little to both columns. Measured on the genomes of up to eight runs that the models had not learned from:
-
-| Model | Default | `--vary-run` |
-|---|---:|---:|
-| `miseq` | 21% | 48% |
-| `nextseq-2000` | 8% | 69% |
-| `nextseq-2000-q40` | 6% | 69% |
-| `novaseq-x` | 5% | 177% |
-| `novaseq-x-q9` | 15% | 116% |
-| `revio-hifi` | 40% | 119% |
-| `sequel2-hifi` | 72% | 129% |
-| `ont-r10-sup` | 6% | 82% |
-
-**The option is not closer to a given real run.** On all nine models tested, HiSeq 2500 among them, the average was closer (NovaSeq X 0.61 against 1.08, MiSeq 2.80 against 3.01), so for a single dataset the average is the better choice. The final test of 28 December said the same of NovaSeq 6000 and MiSeq. On NovaSeq X the option makes runs differ more than real ones do, on MiSeq less. Inside a single dataset, relationships such as that between read quality and errors were less realistic with it on seven of eight platforms, measured on the former models.
-
-The option needs a model that knows at least four comparable runs. A model that you train on one run has too few. Mimik then stops and says so. `mimik models --info` tells which models can do it.
-
-Models trained from 27 December 2026 on also write what happens rarely, as often as the training reads showed it: errors of the molecule that both Illumina mates share, reads of two molecules joined by accident, adapters left at the ends of long reads, long insertions of short repeats and long deletions. Long reads cover regions of high GC less often, as they do in the training reads. None of it comes from the genome, so a variant caller should not report it. A read in two parts, joined or folded back, lists both origins in the order in which they were read: `ref=chr1:101-900,chr7:51-450 strand=+,-`. Variants that all reads of the training sample share are left out.
-
-## Models
-
-`mimik models` lists the models at hand, and `mimik models --info novaseq-6000` tells where one comes from: instrument, chemistry, basecaller, read lengths, origin and licence of the reads, and known limits. `--info` also takes the path of a `.mimik` file. What nobody recorded is shown as such. Mimik looks into the folders named in `MIMIK_MODELS`, into `models` beside the program and into `data/models` of this project.
-
-`mimik train` fills in what the read groups of the BAM tell. `python benchmark/label.py` adds the entries of `benchmark/records/models.json` to the models of this project, and `python benchmark/character.py store PROFILE MODEL` the characteristics of its training runs, which `--vary-run` needs.
-
-## Memory, messages and exit codes
-
-- `--memory 12G` sets the most that `dna` and `train` may use. The default is what the system and its control groups leave free. A simulation needs the reference (one byte per base) and about 2 to 15 MB per thread. With less, fewer threads work. Reads never depend on it. More memory does not make Mimik faster.
-- Everything Mimik says goes to standard error, except for `mimik models`. The progress line appears on terminals only. `--quiet` leaves warnings and errors.
-- Mimik ends with 0 when all went well, with 2 when the command line is wrong and with 1 for any other failure. No unfinished output stays behind.
+```sh
+git clone https://github.com/thom-99/mimik.git
+cd mimik
+pixi run --locked -e build build
+target/release/mimik models
+```
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE).
-
-**The model `ont-r10-sup` is not. It is CC BY-NC 4.0: no commercial use, and credit to Oxford Nanopore Technologies**, whose open data it learned from. The other models keep the terms of their public sources. [data/models/LICENSE.md](data/models/LICENSE.md) lists all of them. Sequencing data that the benchmark downloads keep their own terms too.
+The code is under the [MIT licence](LICENSE). **The Nanopore model `ont-r10-sup` is not:** it is CC BY-NC 4.0, so no commercial use, and credit goes to Oxford Nanopore Technologies. The [model licences](data/models/LICENSE.md) list all terms.
