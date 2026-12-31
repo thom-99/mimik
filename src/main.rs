@@ -20,7 +20,8 @@ use std::time::Instant;
 /// Ends with 0 when all went well, 2 when the command itself is wrong (from clap) and 1 for any other failure.
 fn main() {
     if let Err(e) = run(Cli::parse()) {
-        eprintln!("Error: {e}");
+        let on = screen::colours(&std::io::stderr());
+        eprintln!("{} {}", screen::paint(on, screen::RED, "Error:"), screen::highlight(on, &e.to_string()));
         std::process::exit(1);
     }
 }
@@ -35,7 +36,8 @@ fn run(cli: Cli) -> Result<()> {
                 None => catalog::list()?,
             };
             // Whoever reads this may stop early, as `head` does.
-            let _ = writeln!(std::io::stdout(), "{text}");
+            let mut out = std::io::stdout();
+            let _ = writeln!(out, "{}", screen::highlight(screen::colours(&out), &text));
             Ok(())
         }
     }

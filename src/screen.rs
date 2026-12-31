@@ -27,18 +27,49 @@ const FANCY: Signs = Signs { full: '█', empty: '░', done: '✓', now: '●',
 const PLAIN: Signs = Signs { full: '#', empty: '-', done: '+', now: '>', dot: ", ", times: 'x' };
 
 const BOLD: &str = "1";
-const DIM: &str = "2";
+pub const RED: &str = "1;31";
 const GREEN: &str = "32";
-const YELLOW: &str = "33";
+const YELLOW: &str = "1;33";
+const CYAN: &str = "36";
+
+fn var(name: &str) -> String {
+    std::env::var(name).unwrap_or_default()
+}
+
+/// Whether text for this stream may have colours: only on a terminal, and not where NO_COLOR is set.
+pub fn colours(stream: &impl IsTerminal) -> bool {
+    stream.is_terminal() && var("TERM") != "dumb" && var("NO_COLOR").is_empty()
+}
+
+pub fn paint(on: bool, style: &str, text: &str) -> String {
+    if on {
+        format!("\x1b[{style}m{text}\x1b[0m")
+    } else {
+        text.into()
+    }
+}
+
+/// Makes the first line bold and colours the names in the first column of the lines below, which end before a gap of three spaces.
+pub fn highlight(on: bool, text: &str) -> String {
+    let line = |(i, line): (usize, &str)| {
+        let name = line.trim_start();
+        let indent = line.len() - name.len();
+        match name.find("   ") {
+            _ if i == 0 => paint(on, BOLD, line),
+            Some(end) if indent <= 2 => format!("{}{}{}", &line[..indent], paint(on, CYAN, &name[..end]), &name[end..]),
+            _ => line.into(),
+        }
+    };
+    text.split('\n').enumerate().map(line).collect::<Vec<_>>().join("\n")
+}
 
 impl Screen {
     pub fn new(quiet: bool) -> Self {
-        let var = |name: &str| std::env::var(name).unwrap_or_default();
         let live = std::io::stderr().is_terminal() && var("TERM") != "dumb";
         let locale =
             ["LC_ALL", "LC_CTYPE", "LANG"].map(var).into_iter().find(|x| !x.is_empty()).unwrap_or_default().to_lowercase();
         let signs = if locale.contains("utf-8") || locale.contains("utf8") { &FANCY } else { &PLAIN };
-        Screen { quiet, live: live && !quiet, colour: live && var("NO_COLOR").is_empty(), signs, step: None, shown: None }
+        Screen { quiet, live: live && !quiet, colour: colours(&std::io::stderr()), signs, step: None, shown: None }
     }
 
     pub fn join(&self, parts: &[String]) -> String {
@@ -49,11 +80,7 @@ impl Screen {
     }
 
     fn paint(&self, style: &str, text: &str) -> String {
-        if self.colour {
-            format!("\x1b[{style}m{text}\x1b[0m")
-        } else {
-            text.into()
-        }
+        paint(self.colour, style, text)
     }
 
     fn clear(&mut self) {
@@ -74,7 +101,7 @@ impl Screen {
         // Wide enough for `Reference`, so that a header can come in two parts.
         let wide = rows.iter().map(|x| x.0.len()).max().unwrap_or(0).max(9);
         for (name, value) in rows {
-            eprintln!("  {}   {value}", self.paint(DIM, &format!("{name:wide$}")))
+            eprintln!("  {}   {value}", self.paint(CYAN, &format!("{name:wide$}")))
         }
     }
 
@@ -103,6 +130,13 @@ impl Screen {
         }
         let begun = self.step.unwrap().1.elapsed();
         let text = line(name, share, left(begun, share), memory::used().map(|x| x[0]), width().saturating_sub(4), self.signs);
+        let text = match (text.find(self.signs.full), text.rfind(self.signs.full)) {
+            (Some(a), Some(b)) => {
+                let b = b + self.signs.full.len_utf8();
+                format!("{}{}{}", &text[..a], self.paint(GREEN, &text[a..b]), &text[b..])
+            }
+            _ => text,
+        };
         eprint!("\r  {} {text}\x1b[K", self.paint(GREEN, &self.signs.now.to_string()));
         let _ = std::io::stderr().flush();
         self.shown = Some(Instant::now());
@@ -217,6 +251,16 @@ fn width() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_are_coloured_and_the_text_stays() {
+        let text = "Unknown model\n  Requested   a   b\n  Choose a known model.\n                  more\nmiseq   Illumina";
+        assert_eq!(highlight(false, text), text);
+        assert_eq!(
+            highlight(true, text),
+            "\x1b[1mUnknown model\x1b[0m\n  \x1b[36mRequested\x1b[0m   a   b\n  Choose a known model.\n                  more\n\x1b[36mmiseq\x1b[0m   Illumina"
+        );
+    }
 
     #[test]
     fn a_line_never_exceeds_the_terminal() {

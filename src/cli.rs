@@ -1,12 +1,21 @@
 //! Commands and options.
 
+use clap::builder::styling::{AnsiColor, Style, Styles};
 use clap::{Args, Parser, Subcommand};
 use mimik::memory;
 use std::path::PathBuf;
 
+const HEAD: Style = Style::new().bold();
+const STYLES: Styles = Styles::styled()
+    .header(HEAD)
+    .usage(HEAD)
+    .literal(AnsiColor::Cyan.on_default())
+    .placeholder(Style::new().dimmed())
+    .valid(AnsiColor::Green.on_default());
+
 /// Simulate sequencing reads that behave like real ones
 #[derive(Parser)]
-#[command(version, after_help = "Example: mimik dna --reference genome.fa --model novaseq-x --coverage 30x --output sample")]
+#[command(version, styles = STYLES, after_help = "\x1b[1mExample:\x1b[0m mimik dna --reference genome.fa --model novaseq-x --coverage 30x --output sample")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
