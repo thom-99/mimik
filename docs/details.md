@@ -66,6 +66,12 @@ The option needs a model that knows at least four comparable runs. A model that 
 
 ## Simulating reads
 
+The name of each read tells where in the genome it comes from, here bases 93,972 to 94,122 of `chr1`, read backwards:
+
+```
+@read_1 hap=1 ref=chr1:93972-94122 strand=-
+```
+
 `--ends single` writes single-end Illumina reads into one file. With the same seed, they are exactly the first reads (R1) of a paired simulation of twice the coverage. Training still needs paired reads, because Mimik learns the length of the fragments from both ends.
 
 `--read-length` writes shorter Illumina reads, any length up to the longest that the model learned. A shorter read is the beginning of the longest one.

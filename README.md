@@ -40,8 +40,8 @@ Your reads have to cover at least a part of the genome with 8x coverage or more.
 Mimik comes with models of common Illumina, PacBio and Nanopore machines. You can list all of them, and get more information on each one:
 
 ```sh
-mimik models                    
-mimik models --info novaseq-x   
+mimik models
+mimik models --info novaseq-x
 ```
 
 Then give the name of the model you want to `--model`. For instance, to simulate Illumina NovaSeq X reads:
@@ -50,13 +50,7 @@ Then give the name of the model you want to `--model`. For instance, to simulate
 mimik dna --reference genome.fa --model novaseq-x --coverage 30x --output sample
 ```
 
-## What you get
-
-For Illumina, Mimik writes read pairs in two files, `sample_R1.fastq.gz` and `sample_R2.fastq.gz`. Long reads and single-end Illumina reads come in one file, `sample.fastq.gz`. The name of each read tells where in the genome it comes from:
-
-```
-@read_1 hap=1 ref=chr1:93972-94122 strand=-
-```
+With an Illumina model you get two files, `sample_R1.fastq.gz` and `sample_R2.fastq.gz`, because paired-end sequencing is the default. If you want single-end reads, add `--ends single` and you will receive a single file, `sample.fastq.gz`. With PacBio and Nanopore models you always get a single file.
 
 ## Useful options
 
