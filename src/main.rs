@@ -48,6 +48,10 @@ enum Command {
         /// all are the same average run, which suits a single typical dataset
         #[arg(long)]
         vary_run: bool,
+        /// Illumina only. Share of read pairs that are copies of the pair before them, as real machines read some molecules twice. 0 for
+        /// none. Real NovaSeq and NextSeq runs have 0.08 to 0.16 in the median. By default the share of the model, see `models --info`
+        #[arg(long, value_name = "SHARE", value_parser = share)]
+        copies: Option<f32>,
         #[command(flatten)]
         common: Common,
     },
@@ -103,6 +107,10 @@ struct Common {
 
 fn budget(text: &str) -> std::result::Result<f64, String> {
     text.parse::<f64>().ok().filter(|x| (0.01..=100.0).contains(x)).ok_or("use a number from 0.01 to 100".into())
+}
+
+fn share(text: &str) -> std::result::Result<f32, String> {
+    text.parse::<f32>().ok().filter(|x| (0.0..=0.9).contains(x)).ok_or("use a share from 0 to 0.9, such as 0.1".into())
 }
 
 fn coverage(text: &str) -> std::result::Result<f64, String> {
@@ -182,7 +190,7 @@ fn publish(files: Vec<Pending>) -> Result<()> {
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Command::Train { reference, bam, platform, output, seed, budget, start, common } => train(&reference, &bam, platform, output, Effort { seed, budget, start, ..Default::default() }, &common),
-        Command::Dna { reference, model, coverage, output, read_length, seed, vary_run, common } => dna(&reference, &model, coverage, &output, Wish { read_length, seed, vary_run }, &common),
+        Command::Dna { reference, model, coverage, output, read_length, seed, vary_run, copies, common } => dna(&reference, &model, coverage, &output, Wish { read_length, seed, vary_run, copies }, &common),
         Command::Models { info } => {
             let text = match info { Some(which) => catalog::info(&which)?, None => catalog::list()? };
             // Whoever reads this may stop early, as `head` does.
@@ -270,10 +278,11 @@ struct Wish {
     read_length: Option<usize>,
     seed: Option<u64>,
     vary_run: bool,
+    copies: Option<f32>,
 }
 
 fn dna(reference: &[PathBuf], path: &Path, coverage: f64, output: &str, wish: Wish, common: &Common) -> Result<()> {
-    let Wish { read_length, seed, vary_run } = wish;
+    let Wish { read_length, seed, vary_run, copies } = wish;
     let clock = Instant::now();
     let mut screen = Screen::new(common.quiet);
     let mut inputs: Vec<&Path> = reference.iter().map(|p| p.as_path()).collect();
@@ -285,6 +294,12 @@ fn dna(reference: &[PathBuf], path: &Path, coverage: f64, output: &str, wish: Wi
     if vary_run {
         model.vary(seed).map_err(|e| Problem::new("This model cannot vary the run").fact("Model", file_name(path)).cause(e)
             .fact("Runs known", model.runs.len()).fact("Needed", FEWEST).advice("Leave out --vary-run to get the average run, or use another model. `mimik models --info MODEL` tells which can."))?;
+    }
+    if let Some(share) = copies {
+        let Profile::Illumina(m) = &mut model.profile else {
+            return Err(Problem::new("--copies does not apply to long reads").fact("Model", file_name(path)).advice("Omit it.").into());
+        };
+        m.copies = share;
     }
     let (platform, layout, length) = match &model.profile {
         Profile::Illumina(m) => {
@@ -318,6 +333,7 @@ fn dna(reference: &[PathBuf], path: &Path, coverage: f64, output: &str, wish: Wi
     if contigs + lost > 0 { rows.push(("Left out", format!("{} sequences, {} ({:.1}%)", count(contigs as u64), bases(lost as f64), 100.0 * genome.missing()))) }
     rows.extend([("Coverage", format!("{coverage}{}", screen.times())), ("Threads", rayon::current_num_threads().to_string()), ("Seed", seed.to_string())]);
     if vary_run { rows.push(("Run", "one of its own, drawn with the seed".into())) }
+    if let Profile::Illumina(m) = &model.profile { if m.copies > 0.0 { rows.push(("Copies", format!("{:.1}% of the pairs repeat the molecule before them", 100.0 * m.copies))) } }
     rows.push(("Output", names.join(", ")));
     screen.table("", &rows);
     if genome.missing() >= 0.01 {

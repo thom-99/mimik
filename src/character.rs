@@ -199,7 +199,7 @@ mod tests {
         let mut m = Illumina {
             reads: 1, mean_identity: 1.0, adapter: ADAPTER.map(|a| a.to_vec()), net: Net::new(entries(50, 2), EXTRAS, 2, &mut Rng::new(1, 0)), lengths: vec![50], insert, gc: vec![0.5; 101],
             uneven: [0.0; 3], site: Default::default(), lift: [1.0; 2], tilt: vec![1.0; SLOTS * 2], level: Vec::new(), clean: table(CLEAN), fall: table(fall), alphabet: vec![2, 37], no_call: vec![0.0; 2],
-            ins: vec![0.01; RUN], del: vec![0.01; RUN], ins_size: vec![1.0], del_size: vec![1.0], flaws: Vec::new(), exact: false, own: Vec::new(), due: Vec::new(), last: Vec::new(), pairs: Vec::new(), suits: Vec::new(), cuts: Vec::new(), numbers: Vec::new(), dark: Vec::new(),
+            ins: vec![0.01; RUN], del: vec![0.01; RUN], ins_size: vec![1.0], del_size: vec![1.0], flaws: Vec::new(), exact: false, own: Vec::new(), due: Vec::new(), last: Vec::new(), pairs: Vec::new(), suits: Vec::new(), cuts: Vec::new(), numbers: Vec::new(), dark: Vec::new(), copies: 0.0, traps: Vec::new(),
         };
         // Mates agree, and long fragments are poorer.
         m.level = (0..SPANS * LEVELS * LEVELS).map(|i| { let (s, a, b) = (i / (LEVELS * LEVELS), i / LEVELS % LEVELS, i % LEVELS); (-(a.abs_diff(b) as f32) / 8.0 - (s * a) as f32 / 100.0).exp() }).collect();

@@ -22,7 +22,7 @@ To imitate one run of your own, train on its reads. In the final test, 6 to 22 M
 
 ## Where the project stands
 
-State: 30 December 2026. Results named here are from development and not from a sealed test.
+State: 31 December 2026. Results named here are from development and not from a sealed test.
 
 **Done**
 
@@ -30,17 +30,18 @@ State: 30 December 2026. Results named here are from development and not from a 
 - **Repeats of two letters, such as CACACACA.** Mimik got their length wrong far too seldom. A table of how often a repeat gains or loses whole units closes most of the gap in all four long-read models. Models that you train yourself do not have this table yet.
 - **PacBio models** follow the quality along a read better, and `sequel2-hifi` has learned from varied genomes.
 - **Nanopore SUP** has the table too, and its reads begin more like real ones. Six more laboratories were tried three times and gave no better model, so it still learns from 13. The [report](benchmark/NANOPORE.md) also tells why results of SUP vary so much from one training to the next.
+- **Errors at the same place on Illumina.** In real reads a few places catch many reads, and many molecules are read twice. Mimik did neither. `novaseq-x`, `novaseq-x-q9` and `nextseq-2000` now have such places in about the right number, and `nextseq-2000` writes copies as well. `--copies` turns them on or off for any Illumina model. `novaseq-6000` and `nextseq-2000-q40` stay as they were, as they did not pass the rule set before. This does not explain why Illumina reads are too easy for variant callers. [TRAPS.md](benchmark/TRAPS.md) has the numbers.
 - **Nanopore HAC** did not get better with more data and is no longer offered.
 
-The four long-read models and `miseq` are newer than the sealed final test, so its results are those of the models before them.
+The four long-read models, `miseq`, `novaseq-x`, `novaseq-x-q9` and `nextseq-2000` are newer than the sealed final test, so its results are those of the models before them.
 
 **Next**
 
-1. Errors that recur at the same place on NovaSeq X, which happen too seldom. They may be why Illumina reads are too easy for variant callers.
+1. Depth of Illumina reads, which varies too little from place to place. This may be why they are too easy for variant callers.
 2. PacBio molecules that make more errors than their quality tells, from one end to the other.
 3. A test with variant callers, a third sealed test and a full speed test.
 
-**Known weak points:** human reads of models that learned from microbes, and errors that recur at one place on NovaSeq X, which happen too seldom in Mimik's reads.
+**Known weak points:** human reads of models that learned from microbes, and Illumina reads that are spread too evenly over the genome.
 
 ## Ideas to test next
 
@@ -75,7 +76,7 @@ Mimik was tested twice on sealed runs that nobody had looked at. A classifier le
 | `ont-r10-sup`, the model before the present one | 1.48 | 2.06 | none, only three runs could be used. The weakest of these |
 | `sequel2-hifi-20kb` | | | none, too few runs |
 
-- **Five models were replaced after the test** and not tested on sealed runs since: the four long-read models and `miseq`. In development each came closer to real reads than the one before, `miseq` and `ont-r10-sup` by little. `ont-r10-sup` learned from 13 laboratories instead of 4. [STAIRCASE.md](benchmark/STAIRCASE.md), [REPEATS.md](benchmark/REPEATS.md), [NANOPORE.md](benchmark/NANOPORE.md) and [ORGANISMS.md](benchmark/ORGANISMS.md) have the numbers.
+- **Eight models were replaced after the test** and not tested on sealed runs since: the four long-read models, `miseq`, and `novaseq-x`, `novaseq-x-q9` and `nextseq-2000`, which only gained places that catch many reads, and `nextseq-2000` copies ([TRAPS.md](benchmark/TRAPS.md)). In development each came closer to real reads than the one before, `miseq`, `ont-r10-sup` and the last three by little. `ont-r10-sup` learned from 13 laboratories instead of 4. [STAIRCASE.md](benchmark/STAIRCASE.md), [REPEATS.md](benchmark/REPEATS.md), [NANOPORE.md](benchmark/NANOPORE.md) and [ORGANISMS.md](benchmark/ORGANISMS.md) have the numbers.
 - **Nanopore HAC is no longer offered.** A classifier recognised its reads 96% of the time on other laboratories (50% would be guessing), and training twice with more laboratories did not help: real HAC runs of two laboratories differ more than those of most platforms, and only five laboratories with usable public runs were found. [NANOPORE.md](benchmark/NANOPORE.md) has the numbers. You can still train on your own HAC reads.
 - **HiSeq 2500 is no longer offered.** Its model passed as well (2.61, two real runs 3.74), but few laboratories still use the machine. The reports keep its results. You can still train on your own HiSeq reads.
 - **Runs of a platform differ a lot**, most of all on MiSeq. A model of many laboratories writes their average, which lies closer to most runs than they do to each other. It is not a copy of any one of them. For that, train on the run.
@@ -100,6 +101,8 @@ Every training starts from the same random numbers, so the same reads give the s
 So use it when you have few reads. With many it hardly matters. In one of the nanopore runs with 8 Mb spread thinly over the whole genome, any training made things worse than the ready-made model, with `--start` most of all. NovaSeq 6000 and Sequel II of 20 kb were not tested, as every run at hand had served for their models.
 
 `--read-length` writes shorter Illumina reads, any length up to the longest that the model learned. A shorter read is the beginning of the longest one.
+
+`--copies 0.1` makes a tenth of the Illumina read pairs copies of the pair before them, as real machines read some molecules twice. The name of such a read ends with `copy=` and the name of the first one. Real NovaSeq and NextSeq runs have 0.08 to 0.16 in the median, and 0.006 to 0.45 in single runs. By default only `nextseq-2000` writes copies (0.16). Use `--copies 0` for none.
 
 Depth and sampling count the same bases: known ones in stretches that hold the shortest usable read. That is the read length for Illumina, and for long reads the shortest read of the model or 1,000 bases, whichever is less. Every such stretch gets the depth asked for, also in references of many short pieces. Only the ends of a piece stay a little thinner. Letters other than A, C, G and T count as unknown and end a stretch. Mimik says how many sequences and bases it leaves out, and warns from 1% on. It writes at least one read, and warns when the depth differs from the one asked for by more than 5%.
 

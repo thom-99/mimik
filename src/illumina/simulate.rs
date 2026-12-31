@@ -1,5 +1,5 @@
 use crate::fasta::{code, complement, gc_percent, runs, Contig};
-use super::{cuts, suits, BEYOND, extend, extra, flaws, span, trios, Call, Illumina, CLEAN, COURSE, FALLEN, FALLS, LEVELS, PAIR, ROOM, RUN};
+use super::{cuts, suits, traps, BEYOND, extend, extra, flaws, span, trios, Call, Illumina, CLEAN, COURSE, FALLEN, FALLS, LEVELS, PAIR, ROOM, RUN};
 use crate::engine::{self, compress, Block, Genome, Out, Totals};
 use crate::net::{draw, wide, State, PAD, PARTS, WIDTH};
 use crate::memory;
@@ -35,6 +35,7 @@ struct Tables {
     ins: Vec<u32>,
     del: Vec<u32>,
     site: Factors,
+    traps: Option<traps::Traps>,
 }
 
 /// Where the pairs of any two levels lie. Two levels that no pair had together take the nearest ones that some had.
@@ -73,6 +74,7 @@ impl Tables {
             ins: threshold(&m.ins),
             del: threshold(&m.del),
             site: Factors::new(&m.site),
+            traps: traps::Traps::new(&m.traps),
         }
     }
 
@@ -168,27 +170,35 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
     for ids in ids.chunks(WIDTH / 2) {
         origins.clear();
         for (&id, mates) in ids.iter().zip(mates.chunks_mut(2)) {
-            let mut rng = Rng::new(job.seed, id);
+            // A copy takes the molecule of the pair before it, with its faults, and is read anew.
+            let mut first = id;
+            while traps::copied(job.seed, first, job.model.copies) { first -= 1 }
+            let mut rng = Rng::new(job.seed, first);
             let (place, start, size) = fragment(job, t, &mut rng)?;
             let source = &place.contig.seq[start..start + size];
             // Either strand can carry read one.
             let forward = rng.next() >> 63 == 0;
-            let levels = t.levels(size, &mut rng);
+            let mut levels = t.levels(size, &mut rng);
             let source = &flaws::molecule(source, &job.model.flaws, &mut rng, &mut wrong)[..];
+            if first != id {
+                rng = Rng::new(!job.seed, id);
+                levels = t.levels(size, &mut rng);
+            }
             let pair = t.pair(job.model, levels, source, forward, &mut rng);
             for (mate, x) in mates.iter_mut().enumerate() {
                 let plus = forward == (mate == 0);
                 x.begin(job.model, t, job.length, mate, levels[mate], pair, source, plus, flaws::along(&wrong, size, plus), Rng::new(rng.next(), mate as u64));
-                origins.push((id, place, start, size, plus));
+                origins.push((id, first, place, start, size, plus));
             }
         }
         sequence(job.model, t, job.length, &mut mates[..2 * ids.len()]);
-        for (i, (x, &(id, place, start, size, plus))) in mates.iter().zip(&origins).enumerate() {
+        for (i, (x, &(id, first, place, start, size, plus))) in mates.iter().zip(&origins).enumerate() {
             let used = x.at.min(x.real);
             let (a, b) = if plus { (start, start + used) } else { (start + size - used, start + size) };
             let o = &mut text[i % 2];
-            write!(o, "@read_{} hap={} ref={}:{}-{} strand={}\n", id + 1, place.hap, place.contig.name, a + 1, b,
-                if plus { '+' } else { '-' }).unwrap();
+            write!(o, "@read_{} hap={} ref={}:{}-{} strand={}", id + 1, place.hap, place.contig.name, a + 1, b, if plus { '+' } else { '-' }).unwrap();
+            if first != id { write!(o, " copy=read_{}", first + 1).unwrap() }
+            o.push(b'\n');
             for part in [&x.seq[..], b"\n+\n", &x.qual, b"\n"] { o.extend_from_slice(part) }
             totals.read(x.genomic, x.right, x.aligned);
         }
@@ -257,6 +267,11 @@ struct Mate {
     genomic: usize,
     /// Places of the template where the molecule differs from the reference, and what stands there.
     flaws: Vec<(usize, u8)>,
+    /// Names of the places of the template, see `site::key`, and those that trap this read, with the wrong base.
+    keys: Vec<Option<u64>>,
+    caught: Vec<(usize, usize)>,
+    /// Whether the last base was called in a trap.
+    trapped: bool,
     /// Errors by place in the template and cycle, where wanted.
     drawn: Option<Vec<(u32, u32, u8)>>,
 }
@@ -264,7 +279,7 @@ struct Mate {
 impl Default for Mate {
     fn default() -> Self {
         Mate { rng: Rng::new(0, 0), mate: 0, level: 0, course: [0; COURSE], class: 0, exact: false, dark: usize::MAX, end: usize::MAX, own: None, beyond: 0.0, fall: 0, template: Vec::new(), trio: Vec::new(), repeat: Vec::new(), run: Vec::new(), real: 0, seq: Vec::new(), qual: Vec::new(),
-            at: 0, last: [0; 2], call: Call::Right, inserted: 0, right: 0, aligned: 0, genomic: 0, flaws: Vec::new(), drawn: None }
+            at: 0, last: [0; 2], call: Call::Right, inserted: 0, right: 0, aligned: 0, genomic: 0, flaws: Vec::new(), keys: Vec::new(), caught: Vec::new(), trapped: false, drawn: None }
     }
 }
 
@@ -272,6 +287,7 @@ impl Mate {
     #[allow(clippy::too_many_arguments)]
     fn begin(&mut self, m: &Illumina, t: &Tables, length: usize, mate: usize, level: usize, pair: Option<&[u8]>, source: &[u8], plus: bool, flaws: Vec<(usize, u8)>, mut rng: Rng) {
         let k = m.alphabet.len();
+        let (mut keys, mut caught) = (std::mem::take(&mut self.keys), std::mem::take(&mut self.caught));
         let (mut template, mut trio, mut repeat, mut run, mut seq, mut qual) = (std::mem::take(&mut self.template), std::mem::take(&mut self.trio), std::mem::take(&mut self.repeat), std::mem::take(&mut self.run), std::mem::take(&mut self.seq), std::mem::take(&mut self.qual));
         template.clear();
         let real = source.len().min(length + ROOM);
@@ -292,6 +308,21 @@ impl Mate {
         let row = if m.repeats() { super::reach(source.len(), whole) * 2 * LEVELS } else { 0 } + mate * LEVELS + level;
         let mut class = t.clean.sample(row, &mut rng);
         if !m.flaws.is_empty() { class = flaws::rest(class, flaws.iter().filter(|x| x.0 < length).count(), [m.clean[row * CLEAN], m.clean[row * CLEAN + 1]], t.flawed(length), &mut rng) }
+        keys.clear();
+        keys.extend((0..real.min(length)).map(|i| site::key(&template, i, 1, false)));
+        caught.clear();
+        if let Some(traps) = &t.traps {
+            // Numbers of its own, so that other reads stay as they are.
+            let mut rng = Rng::new(!rng.clone().next(), 1);
+            caught.extend(keys.iter().enumerate().filter_map(|(i, k)| {
+                let right = code(template[i]);
+                let (wrong, strength) = if right < 4 { traps.at((*k)?, right)? } else { return None };
+                (rng.unit() < strength).then_some((i, wrong))
+            }));
+            // Those that hold no more than the faults of their molecule count as reads without errors by now, see `flaws::rest`.
+            let (none, one, flawed) = (m.clean[row * CLEAN], m.clean[row * CLEAN + 1], t.flawed(length) as f32);
+            class = traps::class(class, caught.len(), [none, (one - none * flawed / (1.0 - flawed)).max(0.0)], traps.catch(length), &mut rng);
+        }
         // Of the numbers that a class holds, one is drawn and then written exactly.
         let errors = match class {
             3 | 4 if m.repeats() => {
@@ -307,7 +338,7 @@ impl Mate {
         let own = if m.own.is_empty() { None } else { super::group(errors).filter(|&g| g < m.groups()).map(|g| (m.groups() * mate + g) * m.lengths[0]) };
         let end = if m.repeats() { whole.min(fall).min(source.len()) } else { usize::MAX };
         let beyond = if end < whole { own.map_or(0.0, |row| m.due[row + end]) } else { 0.0 };
-        *self = Mate { rng, mate, level, course, class, exact: m.exact, dark, end, own, beyond, fall, template, trio, repeat, run, real, seq, qual, flaws, last: [k; 2], drawn: self.drawn.take(), ..Mate::default() };
+        *self = Mate { rng, mate, level, course, class, exact: m.exact, dark, end, own, beyond, fall, template, trio, repeat, run, real, seq, qual, flaws, keys, caught, last: [k; 2], drawn: self.drawn.take(), ..Mate::default() };
     }
 
     /// Starts or passes an indel before this cycle. True after a deletion.
@@ -370,7 +401,9 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
         next.clear();
         for (i, (x, gap)) in mates.iter_mut().zip(gaps).enumerate() {
             if x.inserted == 0 && x.at < x.real {
-                t.site.apply(site::key(&x.template, x.at, 1, false), code(x.template[x.at]), &mut odds[i]);
+                // Few reads lose so many bases that they go beyond.
+                let key = x.keys.get(x.at).copied().unwrap_or_else(|| site::key(&x.template, x.at, 1, false));
+                t.site.apply(key, code(x.template[x.at]), &mut odds[i]);
             }
             let odds = &mut odds[i][PARTS[1]..PARTS[2]];
             let (truth, lift) = (code(*x.template.get(x.at).unwrap_or(&b'A')), m.lift[(cycle >= x.fall) as usize] * x.own.map_or(1.0, |row| m.own[row + cycle] * if x.beyond > 0.0 && cycle < x.end { let due = m.due[row + cycle]; due / (due - x.beyond) } else { 1.0 }));
@@ -380,13 +413,17 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
                 for (b, w) in odds.iter_mut().enumerate() { if b != truth { *w *= m.last[2 * x.mate + (b != before) as usize] } }
             }
             if repeats && cycle < x.fall && x.at < x.real {
-                // Neither one error more than the read was to get, nor one less.
+                // Neither one error more than the read was to get, nor one less. Those that traps still hold for it are among them.
+                let ahead = x.caught.iter().filter(|c| c.0 >= x.at).count();
                 match super::owed(x.class) {
-                    Some(0) => for (b, w) in odds.iter_mut().enumerate() { if b != truth { *w = 0.0 } },
+                    Some(n) if n <= ahead => for (b, w) in odds.iter_mut().enumerate() { if b != truth { *w = 0.0 } },
                     Some(n) if cycle + n >= x.end => odds[truth] = 0.0,
                     _ => (),
                 }
             }
+            let trap = x.caught.iter().find(|c| x.inserted == 0 && c.0 == x.at);
+            x.trapped = trap.is_some();
+            if let Some(&(_, wrong)) = trap { for (b, w) in odds.iter_mut().enumerate() { *w = (b == wrong) as u8 as f32 } }
             if x.at >= x.dark { for (b, w) in odds.iter_mut().enumerate() { *w = (b == truth) as u8 as f32 } }
             let base = x.base(gap, odds);
             x.seq.push(base);
@@ -398,6 +435,7 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
                 let row = slot(cycle >= x.fall, x.call == Call::Wrong) * k;
                 weights.iter_mut().zip(&m.tilt[row..row + k]).for_each(|(w, f)| *w *= f);
             }
+            if let Some(traps) = t.traps.as_ref().filter(|_| x.trapped) { weights[..k].copy_from_slice(&traps.quality) }
             let q = draw(&weights[..k], &mut x.rng);
             x.last = [q, x.last[0]];
             x.qual.push(m.alphabet[q] + 33);

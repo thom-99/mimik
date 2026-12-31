@@ -249,6 +249,8 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
     let cut = [0, 1].map(|m| called.get(&(m, cycles)).is_some_and(|x| trimmed(x, code(adapter[m][0]))));
 
     let start = match crate::model::start(effort, "illumina", &used)? { Some(crate::model::Profile::Illumina(m)) => Some(m), _ => None };
+    // One run tells too little about these, so they stay those of the first model.
+    let (copies, traps) = start.as_ref().map_or_else(Default::default, |m| (m.copies, m.traps.clone()));
     let alphabet: Vec<u8> = start.as_ref().map_or_else(|| (0..94).filter(|&q| used[q as usize] > 0).collect(), |m| m.alphabet.clone());
     let sure = super::flaws::good(&used);
     let k = alphabet.len();
@@ -522,6 +524,8 @@ pub fn train(bam: &Path, reference: &[Contig], effort: &Effort, report: Report) 
         own,
         due,
         last: vec![1.0; 4],
+        copies,
+        traps,
     };
     let real = Agreement::real(&data);
     // The comparison needs room of its own.

@@ -141,10 +141,12 @@ fn short(m: &Illumina) -> Vec<(&'static str, String)> {
     let lengths: Vec<String> = m.lengths.iter().rev().map(|x| x.to_string()).collect();
     let sum: f32 = m.insert[1..].iter().sum();
     let part = |share: f32| { let mut x = share * sum; 1 + m.insert[1..].iter().position(|w| { x -= w; x <= 0.0 }).unwrap_or(m.insert.len() - 2) };
-    vec![
+    let mut rows = vec![
         ("Read lengths", format!("up to 2 x {} bp (choose with --read-length), learned from {} bp", m.lengths[0], lengths.join(", "))),
         ("Fragments", format!("median {} bp, 90% between {} and {} bp", part(0.5), part(0.05), part(0.95))),
-    ]
+    ];
+    if m.copies > 0.0 { rows.push(("Copies", format!("{:.1}% of the pairs repeat the molecule before them (choose with --copies)", 100.0 * m.copies))) }
+    rows
 }
 
 fn long(m: &Long) -> Vec<(&'static str, String)> {

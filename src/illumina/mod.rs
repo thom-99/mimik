@@ -2,6 +2,7 @@ mod cuts;
 pub mod flaws;
 pub mod simulate;
 mod suits;
+pub mod traps;
 pub mod train;
 
 use crate::fasta::code;
@@ -149,6 +150,12 @@ pub struct Illumina {
     /// Factors for the odds of a wrong base in the last cycle, [mate][the base before again, another one].
     #[serde(default)]
     pub last: Vec<f32>,
+    /// Share of pairs that are copies of another molecule, and places that catch many reads, see `traps`. Empty in models made before
+    /// 31 December 2026.
+    #[serde(default)]
+    pub copies: f32,
+    #[serde(default)]
+    pub traps: Vec<f32>,
 }
 
 pub fn span(fragment: usize) -> usize {
@@ -286,6 +293,10 @@ impl Illumina {
         }
         if !(self.last.is_empty() || self.last.len() == 4) || self.last.iter().any(|x| !x.is_finite() || *x <= 0.0) {
             return Err("the last cycle is invalid");
+        }
+        let sound = |x: &[f32]| x.len() == traps::TABLE + k && x.iter().all(|x| (0.0..=1e6).contains(x)) && x[..16].chunks(4).all(|x| x.iter().sum::<f32>() <= 0.1) && [&x[16..traps::TABLE], &x[traps::TABLE..]].iter().all(|x| x.iter().sum::<f32>() > 0.0);
+        if !(0.0..=0.9).contains(&self.copies) || !(self.traps.is_empty() || sound(&self.traps)) {
+            return Err("copies or traps are invalid");
         }
         let sound = |x: &[u8]| x[..2].iter().all(|&l| (l as usize) < LEVELS) && x[2..].chunks(COURSE).all(|x| x[0] as usize <= FALLS && x[1..].iter().all(|&g| (g as usize) < GRADES));
         if self.pairs.is_empty() == self.repeats() || self.pairs.len() % PAIR > 0 || !self.pairs.chunks(PAIR).all(sound) || !self.pairs.chunks(PAIR).is_sorted_by_key(|x| (x[0], x[1])) {

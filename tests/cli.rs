@@ -55,7 +55,7 @@ fn perfect(lengths: Vec<usize>, sizes: std::ops::Range<usize>) -> Illumina {
         reads: 1, mean_identity: 1.0, adapter: ADAPTER.map(|a| a.to_vec()), net: Net::new(entries(lengths[0], k), EXTRAS, k, &mut Rng::new(1, 0)), lengths,
         insert, gc: vec![1.0; 101], uneven: [0.0; 3], site: Default::default(), lift: [1e-12; 2], tilt: vec![1.0; SLOTS * k],
         level: vec![1.0; SPANS * LEVELS * LEVELS], clean, fall, alphabet: vec![2, 23, 37], no_call: vec![0.0; k],
-        ins: vec![0.0; RUN], del: vec![0.0; RUN], ins_size: vec![1.0], del_size: vec![1.0], flaws: Vec::new(), exact: false, own: Vec::new(), due: Vec::new(), last: Vec::new(), pairs: Vec::new(), suits: Vec::new(), cuts: Vec::new(), numbers: Vec::new(), dark: Vec::new(),
+        ins: vec![0.0; RUN], del: vec![0.0; RUN], ins_size: vec![1.0], del_size: vec![1.0], flaws: Vec::new(), exact: false, own: Vec::new(), due: Vec::new(), last: Vec::new(), pairs: Vec::new(), suits: Vec::new(), cuts: Vec::new(), numbers: Vec::new(), dark: Vec::new(), copies: 0.0, traps: Vec::new(),
     }
 }
 
@@ -128,6 +128,56 @@ fn reads_have_the_requested_length_and_origin() {
         let o = mimik(&d, &format!("dna --reference g.fa --model m.mimik --coverage 1x --read-length {n} --output x"));
         assert!(!o.status.success() && said(&o).contains("Unsupported read length") && said(&o).contains("1 to 60 bp"), "{}", said(&o));
     }
+}
+
+#[test]
+fn copies_and_traps_change_no_other_read() {
+    let d = Dir::new("copies");
+    let g = genome(20_000, 3);
+    fs::write(d.at("g.fa"), [b">c\n", &g[..], b"\n"].concat()).unwrap();
+    let mut m = perfect(vec![60], 200..300);
+    // One base in a hundred is a trap for four fifths of the reads.
+    m.traps = vec![0.01 / 3.0; 16];
+    (0..4).for_each(|b| m.traps[5 * b] = 0.0);
+    m.traps.extend([0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
+    save(&d, "m.mimik", perfect(vec![60], 200..300));
+    save(&d, "traps.mimik", m);
+    for (name, model, more) in [("plain", "m", ""), ("copies", "m", "--copies 0.3 --threads 1"), ("again", "m", "--copies 0.3 --threads 3"), ("traps", "traps", ""), ("none", "m", "--copies 0")] {
+        let o = mimik(&d, &format!("dna --reference g.fa --model {model}.mimik --coverage 60x --seed 7 --output {name} {more}"));
+        assert!(o.status.success(), "{}", said(&o));
+    }
+    let text = |name: &str| ["R1", "R2"].map(|m| unzip(&d.at(&format!("{name}_{m}.fastq.gz"))));
+    assert!(text("copies") == text("again") && text("plain") == text("none"));
+    let (plain, copies) = (text("plain"), text("copies"));
+    for (plain, copies) in plain.iter().zip(&copies) {
+        let [plain, copies] = [plain, copies].map(|x| x.lines().collect::<Vec<_>>());
+        assert_eq!(plain.len(), copies.len());
+        let (mut n, mut before) = (0, ("", ""));
+        for (a, b) in plain.chunks(4).zip(copies.chunks(4)) {
+            let (name, place) = b[0].split_once(' ').unwrap();
+            match place.split_once(" copy=") {
+                // A copy lies where the pair before it does, which may be a copy as well.
+                Some((place, of)) => { n += 1; assert!(place == before.1 && (before.0[1..] == *of || copies.contains(&format!("@{of} {place}").as_str()))) }
+                None => assert_eq!(a, b),
+            }
+            before = (name, place.split_once(" copy=").map_or(place, |x| x.0));
+        }
+        assert!((n as f64 * 4.0 / plain.len() as f64 - 0.3).abs() < 0.03, "{n}");
+    }
+    // By place and strand, how many reads there are and how many are wrong.
+    let mut seen = vec![[0u32; 2]; 2 * g.len()];
+    for r in ["R1", "R2"].iter().flat_map(|m| records(&d.at(&format!("traps_{m}.fastq.gz")))) {
+        let seq = if r.plus { r.seq } else { turned(&r.seq) };
+        // The first bases of a molecule have no name, see `site::key`.
+        for (i, b) in seq.iter().enumerate().filter(|(i, _)| if r.plus { *i >= 8 } else { i + 8 < seq.len() }) { let x = &mut seen[2 * (r.start + i) + r.plus as usize]; x[0] += 1; x[1] += (*b != g[r.start + i]) as u32; if *b != g[r.start + i] { assert_eq!(r.qual[if r.plus { i } else { seq.len() - 1 - i }], b'#') } }
+    }
+    let deep: Vec<_> = seen.iter().filter(|x| x[0] >= 15).collect();
+    let traps: Vec<_> = deep.iter().filter(|x| x[1] > 0).collect();
+    assert!((traps.len() as f64 / deep.len() as f64 - 0.01).abs() < 0.003, "{} of {}", traps.len(), deep.len());
+    let share = traps.iter().map(|x| x[1] as f64 / x[0] as f64).sum::<f64>() / traps.len() as f64;
+    assert!((share - 0.8).abs() < 0.03, "{share}");
+    let o = mimik(&d, "dna --reference g.fa --model m.mimik --coverage 1x --copies 1.5 --output x");
+    assert!(!o.status.success() && said(&o).contains("share from 0 to 0.9"), "{}", said(&o));
 }
 
 #[test]
