@@ -414,7 +414,7 @@ impl<'a> Rna<'a> {
             for (i, &chance) in chances.iter().enumerate().take(n) {
                 if rng.unit() < chance as f64 {
                     let at = if end == 0 { i } else { n - 1 - i };
-                    molecule[at] = b"ACGT"[(fasta::code(molecule[at]) as usize + 1 + rng.below(3)) % 4];
+                    molecule[at] = b"ACGT"[(fasta::code(molecule[at]) + 1 + rng.below(3)) % 4];
                     places.push(at)
                 }
             }
