@@ -29,13 +29,34 @@ The same 40 open validation runs, all microbes, and the same planted differences
 
 So Mimik is about right for a usual run and too easy next to an unusually uneven one. More uneven depth for every simulation would make the usual run worse.
 
-## The human test is another matter
+## The human test
 
-NovaSeq 6000, HG003, of [FINAL.md](FINAL.md), 15 deep. Looked at afterwards, without a rule. Mimik's reads there are those of the final test, written before traps and copies were added.
+NovaSeq 6000, HG003, the two halves of real reads of [FINAL.md](FINAL.md), 15 deep. Copies are taken out on both sides. `now` is Mimik 0.2.2, two seeds. In `exact` the real reads stay at their places without any error, and at known differences each keeps the letter it showed. In `coin` the copy of the genome is drawn by coin instead.
 
-- Depth is as uneven in Mimik's reads as in real ones (0.30 and 0.29), and yet real reads miss more (3.9 to 4.0% against 2.9 to 3.1%). Uneven depth is not the reason there. **The reason is not known.**
-- Of the 122 and 128 wrong single letters from real reads, 87 and 95% are seen in two or more reads of the other half, which holds other molecules. About 60% are there on both strands, with high quality, in a quarter of the reads or more. Such letters are most likely in the DNA itself (changes of the cell line, or other copies of the sequence) and no errors of the machine. No simulator of reads can make them from the known variants, so the verdict "too easy" was harsher than fair for wrong letters, for Mimik and for ART. A gap remains without them: about 50 wrong letters against 5 to 8.
+**Rule, written before the results.** Errors do not matter if `exact` closes at least half of the gap in missed letters and the 95% interval of the change of the distance lies below 0. They matter if it closes less than a quarter. Otherwise open.
+
+| Reads | bcftools: missed letters | not called | wrong genotype | missed insertions and deletions | Clair3: missed letters |
+|---|---|---|---|---|---|
+| `now` | 3.00% | 2.78% | 0.22% | 4.83% | 1.78% |
+| `coin` | 3.29% | 3.06% | 0.23% | 5.65% | 1.90% |
+| `exact` | 3.51% | 3.27% | 0.24% | 5.68% | 2.09% |
+| real | 3.95% | 3.29% | 0.66% | 8.54% | 2.60% |
+
+1. **By the rule: errors do not matter for bcftools** (54% closed, 23 to 71; distance -0.52, -0.91 to -0.13). **Open for Clair3** (37%, -6 to 59; -0.31, -0.68 to +0.03).
+2. **Letters that are not called:** real reads without errors miss as many as with them (3.27% and 3.29%). The places of the reads matter, and which copy of the genome they come from.
+3. **Wrong genotypes look like DNA of somebody else.** 75 of 83 places where both copies are alike and bcftools called two different ones have a sure foreign letter among the reads. At such places that letter is the usual one of the reference 32 times in 10,000, and each of the other two only 0.5 times. Errors would not choose. A small share of the reads seems to come from another person, perhaps from family samples on the same flow cell. A simulator should not do this unasked.
+4. **Insertions and deletions:** only 23% of the gap is closed. Errors or foreign DNA matter there. Which of them was not looked at.
+
+**A correction.** An earlier version of this section said that about 60% of the wrong letters from real reads are most likely in the DNA. It had counted right letters with a wrong genotype among them. Split up, bcftools gives for real reads 64 wrong genotypes and 61 wrong letters at new places, and for `now` 22 and 8. Of the 61, about 48 sit within 1,000 letters of another one, which speaks for other copies of the sequence and not for errors. This leaves 13 against 7. It also said that depth is not the reason because its spread is alike. The places of the reads do explain a part.
+
+## Traps mislead Clair3
+
+Wrong letters at new places with Clair3, human, mean of two sets: **119 with real reads, 88 with Mimik before traps, 268 with traps** (300 and 235). The reads are the same byte for byte except for the traps, so they are the cause. ART gives 117. bcftools is hardly misled (4 before, 8 now).
+
+The number of places where errors agree did come nearer to real reads in this human sample as well: 3 or more molecules on one strand at 90 places per million letters in real reads, 22 before, 56 now. So it is not their number. Clair3 seems to know real traps by something that Mimik's lack. What that is was not looked at.
+
+The rule of [TRAPS.md](TRAPS.md) judged variant callers with bcftools on microbes only and could not see this. `novaseq-6000` is concerned. `novaseq-x`, `novaseq-x-q9` and `nextseq-2000` have traps too and were not tested with Clair3.
 
 ## Not shown
 
-Microbes with one copy of the genome, about 10 deep, bcftools only, one draw. Development on open runs and no sealed test.
+Microbes: one copy of the genome, about 10 deep, bcftools only, one draw. Human: one person, one flow cell, which is also one of those the model learned from. Development on open runs and no sealed test.

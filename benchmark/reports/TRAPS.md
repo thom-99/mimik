@@ -2,6 +2,8 @@
 
 State: 31 December 2026. Asked for by the owner of the project: errors of Illumina NovaSeq should pile up at the same places as in real reads, without any loss elsewhere.
 
+**Found later:** on human reads of `novaseq-6000`, traps make Clair3 call more than twice as many wrong letters as real reads do. See [DEPTH.md](DEPTH.md).
+
 ## What is missing
 
 Twenty training runs of NovaSeq X, 20 reads deep, against Mimik's reads of the same genomes.

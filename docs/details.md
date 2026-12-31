@@ -133,7 +133,7 @@ All models but `nextseq-2000-q40` are newer than the sealed final test, so its r
 
 **Next**
 
-1. Why variant callers miss less in simulated human Illumina reads than in real ones. In microbes the reason is depth, and only a few unusually uneven runs show it ([DEPTH.md](../benchmark/reports/DEPTH.md)). In human reads it is something else.
+1. Traps (errors at the same place) that mislead Clair3 more than real ones do: `novaseq-6000` gives 268 wrong letters in a human test, real reads 119 ([DEPTH.md](../benchmark/reports/DEPTH.md)).
 2. PacBio molecules that make more errors than their quality tells, from one end to the other.
 3. A test with variant callers, a third sealed test and a full speed test.
 4. Single-end reads (`--ends single`) against real single-end runs. So far they are only known to equal the first reads of simulated pairs.
