@@ -25,7 +25,10 @@ pub struct Adapter {
 
 impl Adapter {
     pub fn check(&self) -> bool {
-        self.seq.len() <= LONGEST && self.seq.iter().all(|&b| code(b) < 4) && [self.share, self.errors].iter().all(|x| (0.0..=1.0).contains(x)) && (self.share == 0.0 || !self.seq.is_empty())
+        self.seq.len() <= LONGEST
+            && self.seq.iter().all(|&b| code(b) < 4)
+            && [self.share, self.errors].iter().all(|x| (0.0..=1.0).contains(x))
+            && (self.share == 0.0 || !self.seq.is_empty())
     }
 
     /// `n` letters of an unaligned end. The adapter touches the molecule, so a start holds its last letters.
@@ -38,10 +41,14 @@ impl Adapter {
         // Written from the molecule outwards.
         let mut i = 0;
         while seq.len() < from + n {
-            let next = if i < self.seq.len() { self.seq[if start { self.seq.len() - 1 - i } else { i }] } else { b"ACGT"[rng.below(4)] };
+            let next =
+                if i < self.seq.len() { self.seq[if start { self.seq.len() - 1 - i } else { i }] } else { b"ACGT"[rng.below(4)] };
             if i < self.seq.len() && rng.unit() < self.errors as f64 {
                 match rng.below(3) {
-                    0 => { seq.push(b"ACGT"[(code(next) + 1 + rng.below(3)) % 4]); i += 1 }
+                    0 => {
+                        seq.push(b"ACGT"[(code(next) + 1 + rng.below(3)) % 4]);
+                        i += 1
+                    }
                     1 => seq.push(b"ACGT"[rng.below(4)]),
                     _ => i += 1,
                 }
@@ -50,28 +57,44 @@ impl Adapter {
             seq.push(next);
             i += 1;
         }
-        if start { seq[from..].reverse() }
+        if start {
+            seq[from..].reverse()
+        }
     }
 
     /// Finds the adapter in clipped ends. Frequent words are joined as long as they go on.
     pub fn find(clips: &[Vec<u8>]) -> Self {
         let mut seen: HashMap<&[u8], u32> = HashMap::new();
-        for w in clips.iter().flat_map(|c| c.windows(WORD)).filter(|w| rich(w)) { *seen.entry(w).or_default() += 1 }
+        for w in clips.iter().flat_map(|c| c.windows(WORD)).filter(|w| rich(w)) {
+            *seen.entry(w).or_default() += 1
+        }
         let telling: Vec<&Vec<u8>> = clips.iter().filter(|c| c.len() >= TELLING).collect();
         // Equal counts are settled by the letters, as the order of a map is not fixed.
         let Some((word, &top)) = seen.iter().max_by_key(|(w, &n)| (n, std::cmp::Reverse(**w))) else { return Self::default() };
-        if top < 20 || (top as usize) < telling.len() / 50 { return Self::default() }
+        if top < 20 || (top as usize) < telling.len() / 50 {
+            return Self::default();
+        }
         let mut seq = word.to_vec();
         for forward in [true, false] {
             while seq.len() < LONGEST {
                 let options = b"ACGT".iter().map(|&b| {
                     let mut w = if forward { seq[seq.len() + 1 - WORD..].to_vec() } else { seq[..WORD - 1].to_vec() };
-                    if forward { w.push(b) } else { w.insert(0, b) }
+                    if forward {
+                        w.push(b)
+                    } else {
+                        w.insert(0, b)
+                    }
                     (seen.get(&w[..]).copied().unwrap_or(0), b, w)
                 });
                 let (n, b, w) = options.max_by_key(|x| x.0).unwrap();
-                if n * 5 < top || seq.windows(WORD).any(|x| x == w) { break }
-                if forward { seq.push(b) } else { seq.insert(0, b) }
+                if n * 5 < top || seq.windows(WORD).any(|x| x == w) {
+                    break;
+                }
+                if forward {
+                    seq.push(b)
+                } else {
+                    seq.insert(0, b)
+                }
             }
         }
         let step = telling.len().div_ceil(COMPARED).max(1);
@@ -79,9 +102,12 @@ impl Adapter {
         let far: Vec<f64> = compared.iter().map(|c| edits(c, &seq)).collect();
         let alike: Vec<f64> = far.into_iter().filter(|&x| x < ALIKE).collect();
         // Read backwards, the same letters agree by chance only.
-        let chance = compared.iter().filter(|c| edits(&c.iter().rev().copied().collect::<Vec<_>>(), &seq) < ALIKE).count() as f64 / compared.len().max(1) as f64;
+        let chance = compared.iter().filter(|c| edits(&c.iter().rev().copied().collect::<Vec<_>>(), &seq) < ALIKE).count() as f64
+            / compared.len().max(1) as f64;
         let share = (alike.len() as f64 / compared.len().max(1) as f64 - chance) / (1.0 - chance).max(1e-9);
-        if share < 0.1 { return Self::default() }
+        if share < 0.1 {
+            return Self::default();
+        }
         Adapter { seq, share: share as f32, errors: (alike.iter().sum::<f64>() / alike.len() as f64) as f32 }
     }
 }
@@ -89,7 +115,13 @@ impl Adapter {
 /// Whether a word holds three different letters. Repeats of one or two are frequent for other reasons.
 fn rich(w: &[u8]) -> bool {
     let mut n = [0; 4];
-    for &b in w { if code(b) > 3 { return false } else { n[code(b)] += 1 } }
+    for &b in w {
+        if code(b) > 3 {
+            return false;
+        } else {
+            n[code(b)] += 1
+        }
+    }
     n.iter().filter(|&&x| x > 0).count() > 2
 }
 
@@ -117,7 +149,13 @@ mod tests {
         let mut rng = Rng::new(2, 0);
         for start in [true, false] {
             let real = Adapter { seq: seq.clone(), share: 0.7, errors: 0.2 };
-            let clips: Vec<Vec<u8>> = (0..3000).map(|i| { let mut s = Vec::new(); real.write(10 + i % 25, start, &mut rng, &mut s); s }).collect();
+            let clips: Vec<Vec<u8>> = (0..3000)
+                .map(|i| {
+                    let mut s = Vec::new();
+                    real.write(10 + i % 25, start, &mut rng, &mut s);
+                    s
+                })
+                .collect();
             assert!(clips.iter().enumerate().all(|(i, c)| c.len() == 10 + i % 25));
             let found = Adapter::find(&clips);
             assert!(found.check() && found.seq.len() > 20, "{}", String::from_utf8_lossy(&found.seq));

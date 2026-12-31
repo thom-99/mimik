@@ -1,8 +1,11 @@
-use crate::fasta::{code, complement, gc_percent, runs, Contig};
-use super::{cuts, suits, traps, BEYOND, extend, extra, flaws, span, trios, Call, Illumina, CLEAN, COURSE, FALLEN, FALLS, LEVELS, PAIR, ROOM, RUN};
+use super::{
+    cuts, extend, extra, flaws, span, suits, traps, trios, Call, Illumina, BEYOND, CLEAN, COURSE, FALLEN, FALLS, LEVELS, PAIR,
+    ROOM, RUN,
+};
 use crate::engine::{self, compress, Block, Genome, Out, Totals};
-use crate::net::{draw, wide, State, PAD, PARTS, WIDTH};
+use crate::fasta::{code, complement, gc_percent, runs, Contig};
 use crate::memory;
+use crate::net::{draw, wide, State, PAD, PARTS, WIDTH};
 use crate::problem::Problem;
 use crate::repeat;
 use crate::rng::{Alias, Rng};
@@ -44,12 +47,20 @@ fn alike(pairs: &[u8]) -> Vec<(u32, u32)> {
     let mut had = Vec::new();
     for (i, x) in pairs.chunks(PAIR).enumerate() {
         let at = x[0] as usize * LEVELS + x[1] as usize;
-        if out[at].1 == 0 { out[at].0 = i as u32; had.push(at) }
+        if out[at].1 == 0 {
+            out[at].0 = i as u32;
+            had.push(at)
+        }
         out[at].1 = i as u32 + 1;
     }
     for at in 0..out.len() {
         // The level of the first read counts more, and between equals the lower one is taken.
-        if out[at].1 == 0 { out[at] = out[*had.iter().min_by_key(|&&x| (3 * (x / LEVELS).abs_diff(at / LEVELS) + (x % LEVELS).abs_diff(at % LEVELS), x)).unwrap()] }
+        if out[at].1 == 0 {
+            out[at] = out[*had
+                .iter()
+                .min_by_key(|&&x| (3 * (x / LEVELS).abs_diff(at / LEVELS) + (x % LEVELS).abs_diff(at % LEVELS), x))
+                .unwrap()]
+        }
     }
     out
 }
@@ -85,23 +96,38 @@ impl Tables {
     }
 
     /// A real pair with these levels, or one of others that suits the letters of the molecule better.
-    fn pair<'a>(&self, m: &'a Illumina, mut levels: [usize; 2], molecule: &[u8], forward: bool, rng: &mut Rng) -> Option<&'a [u8]> {
-        if self.pairs.is_empty() { return None }
+    fn pair<'a>(
+        &self,
+        m: &'a Illumina,
+        mut levels: [usize; 2],
+        molecule: &[u8],
+        forward: bool,
+        rng: &mut Rng,
+    ) -> Option<&'a [u8]> {
+        if self.pairs.is_empty() {
+            return None;
+        }
         let pull = suits::pull(&m.suits, &suits::letters(molecule, forward, m.lengths[0]));
         let (mut out, mut sum) = (None, 0.0);
         for i in 0..suits::TRIES {
-            if i > 0 { levels = self.levels(molecule.len(), rng) }
+            if i > 0 {
+                levels = self.levels(molecule.len(), rng)
+            }
             let (from, to) = self.pairs[levels[0] * LEVELS + levels[1]];
             let pair = &m.pairs[(from as usize + rng.below((to - from) as usize)) * PAIR..][..PAIR];
             let weight = suits::weight(&m.suits, &pull, pair);
             sum += weight;
-            if out.is_none() || rng.unit() * sum < weight { out = Some(pair) }
+            if out.is_none() || rng.unit() * sum < weight {
+                out = Some(pair)
+            }
         }
         out
     }
 
     /// Share of reads that meet a flaw of their molecule.
-    fn flawed(&self, length: usize) -> f64 { 1.0 - (-self.flaw * length as f64).exp() }
+    fn flawed(&self, length: usize) -> f64 {
+        1.0 - (-self.flaw * length as f64).exp()
+    }
 
     /// Draws the length of a fragment.
     fn fragment(&self, rng: &mut Rng) -> usize {
@@ -134,11 +160,22 @@ pub struct Job<'a> {
 /// A shorter fragment leaves cycles to the adapter. The last entry holds for all longer stretches.
 pub fn yields(insert: &[f32], length: usize) -> Vec<f64> {
     let (mut sum, mut all) = (0.0, 0.0);
-    insert.iter().enumerate().map(|(i, &x)| {
-        if i > 0 { sum += i.min(length) as f64 * x as f64; all += x as f64 }
-        // Where no fragment fits, the whole stretch is one.
-        if all > 0.0 { sum / all } else { i.min(length) as f64 }
-    }).collect()
+    insert
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| {
+            if i > 0 {
+                sum += i.min(length) as f64 * x as f64;
+                all += x as f64
+            }
+            // Where no fragment fits, the whole stretch is one.
+            if all > 0.0 {
+                sum / all
+            } else {
+                i.min(length) as f64
+            }
+        })
+        .collect()
 }
 
 /// Pairs that give this depth, where a mate shows `bases` genomic bases on average.
@@ -172,7 +209,9 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
         for (&id, mates) in ids.iter().zip(mates.chunks_mut(2)) {
             // A copy takes the molecule of the pair before it, with its faults, and is read anew.
             let mut first = id;
-            while traps::copied(job.seed, first, job.model.copies) { first -= 1 }
+            while traps::copied(job.seed, first, job.model.copies) {
+                first -= 1
+            }
             let mut rng = Rng::new(job.seed, first);
             let (place, start, size) = fragment(job, t, &mut rng)?;
             let source = &place.contig.seq[start..start + size];
@@ -187,7 +226,18 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
             let pair = t.pair(job.model, levels, source, forward, &mut rng);
             for (mate, x) in mates.iter_mut().enumerate() {
                 let plus = forward == (mate == 0);
-                x.begin(job.model, t, job.length, mate, levels[mate], pair, source, plus, flaws::along(&wrong, size, plus), Rng::new(rng.next(), mate as u64));
+                x.begin(
+                    job.model,
+                    t,
+                    job.length,
+                    mate,
+                    levels[mate],
+                    pair,
+                    source,
+                    plus,
+                    flaws::along(&wrong, size, plus),
+                    Rng::new(rng.next(), mate as u64),
+                );
                 origins.push((id, first, place, start, size, plus));
             }
         }
@@ -196,10 +246,24 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
             let used = x.at.min(x.real);
             let (a, b) = if plus { (start, start + used) } else { (start + size - used, start + size) };
             let o = &mut text[i % 2];
-            write!(o, "@read_{} hap={} ref={}:{}-{} strand={}", id + 1, place.hap, place.contig.name, a + 1, b, if plus { '+' } else { '-' }).unwrap();
-            if first != id { write!(o, " copy=read_{}", first + 1).unwrap() }
+            write!(
+                o,
+                "@read_{} hap={} ref={}:{}-{} strand={}",
+                id + 1,
+                place.hap,
+                place.contig.name,
+                a + 1,
+                b,
+                if plus { '+' } else { '-' }
+            )
+            .unwrap();
+            if first != id {
+                write!(o, " copy=read_{}", first + 1).unwrap()
+            }
             o.push(b'\n');
-            for part in [&x.seq[..], b"\n+\n", &x.qual, b"\n"] { o.extend_from_slice(part) }
+            for part in [&x.seq[..], b"\n+\n", &x.qual, b"\n"] {
+                o.extend_from_slice(part)
+            }
             totals.read(x.genomic, x.right, x.aligned);
         }
     }
@@ -210,22 +274,30 @@ fn fragment<'a>(job: &Job<'a>, t: &Tables, rng: &mut Rng) -> std::result::Result
     for _ in 0..100_000 {
         let place = job.genome.pick(rng);
         let mut size = t.fragment(rng);
-        if size == 0 { continue }
+        if size == 0 {
+            continue;
+        }
         // A short stretch supplies the fragments that fit, or itself as a whole. Otherwise its share would go to longer ones.
-        if size > place.len { size = t.shorter(place.len, rng).unwrap_or(place.len) }
+        if size > place.len {
+            size = t.shorter(place.len, rng).unwrap_or(place.len)
+        }
         let start = place.anywhere(size, rng);
         // Cheaper than looking at the sequence, so it comes first.
         if rng.unit() >= uneven::keep(&job.model.uneven, place.key, start + size / 2) {
             continue;
         }
         let (whole, cuts) = (&place.contig.seq, &job.model.cuts);
-        if !cuts.is_empty() && rng.unit() >= cuts::keep(cuts, whole, start, true) * cuts::keep(cuts, whole, start + size, false) { continue }
+        if !cuts.is_empty() && rng.unit() >= cuts::keep(cuts, whole, start, true) * cuts::keep(cuts, whole, start + size, false) {
+            continue;
+        }
         let seq = &whole[start..start + size];
         if rng.unit() < t.gc[gc_percent(seq).unwrap_or(50)] as f64 {
             return Ok((place, start, size));
         }
     }
-    Err(Problem::new("Found no place for a fragment").cause("the reference is too fragmented, or its GC content too far from that of the training data").advice("Use another reference, or a model trained on a similar genome."))
+    Err(Problem::new("Found no place for a fragment")
+        .cause("the reference is too fragmented, or its GC content too far from that of the training data")
+        .advice("Use another reference, or a model trained on a similar genome."))
 }
 
 /// One read while it is written.
@@ -239,7 +311,8 @@ struct Mate {
     exact: bool,
     /// Where the template goes on beyond the adapter.
     dark: usize,
-    /// Cycle after the last one that the class speaks of. Errors still to come are due before. Models made before 28 December 2026 have none.
+    /// Cycle after the last one that the class speaks of. Errors still to come are due before. Models made before 28
+    /// December 2026 have none.
     end: usize,
     /// Row of `Illumina::own`, for reads with one or two errors of the machine.
     own: Option<usize>,
@@ -278,25 +351,82 @@ struct Mate {
 
 impl Default for Mate {
     fn default() -> Self {
-        Mate { rng: Rng::new(0, 0), mate: 0, level: 0, course: [0; COURSE], class: 0, exact: false, dark: usize::MAX, end: usize::MAX, own: None, beyond: 0.0, fall: 0, template: Vec::new(), trio: Vec::new(), repeat: Vec::new(), run: Vec::new(), real: 0, seq: Vec::new(), qual: Vec::new(),
-            at: 0, last: [0; 2], call: Call::Right, inserted: 0, right: 0, aligned: 0, genomic: 0, flaws: Vec::new(), keys: Vec::new(), caught: Vec::new(), trapped: false, drawn: None }
+        Mate {
+            rng: Rng::new(0, 0),
+            mate: 0,
+            level: 0,
+            course: [0; COURSE],
+            class: 0,
+            exact: false,
+            dark: usize::MAX,
+            end: usize::MAX,
+            own: None,
+            beyond: 0.0,
+            fall: 0,
+            template: Vec::new(),
+            trio: Vec::new(),
+            repeat: Vec::new(),
+            run: Vec::new(),
+            real: 0,
+            seq: Vec::new(),
+            qual: Vec::new(),
+            at: 0,
+            last: [0; 2],
+            call: Call::Right,
+            inserted: 0,
+            right: 0,
+            aligned: 0,
+            genomic: 0,
+            flaws: Vec::new(),
+            keys: Vec::new(),
+            caught: Vec::new(),
+            trapped: false,
+            drawn: None,
+        }
     }
 }
 
 impl Mate {
     #[allow(clippy::too_many_arguments)]
-    fn begin(&mut self, m: &Illumina, t: &Tables, length: usize, mate: usize, level: usize, pair: Option<&[u8]>, source: &[u8], plus: bool, flaws: Vec<(usize, u8)>, mut rng: Rng) {
+    fn begin(
+        &mut self,
+        m: &Illumina,
+        t: &Tables,
+        length: usize,
+        mate: usize,
+        level: usize,
+        pair: Option<&[u8]>,
+        source: &[u8],
+        plus: bool,
+        flaws: Vec<(usize, u8)>,
+        mut rng: Rng,
+    ) {
         let k = m.alphabet.len();
         let (mut keys, mut caught) = (std::mem::take(&mut self.keys), std::mem::take(&mut self.caught));
-        let (mut template, mut trio, mut repeat, mut run, mut seq, mut qual) = (std::mem::take(&mut self.template), std::mem::take(&mut self.trio), std::mem::take(&mut self.repeat), std::mem::take(&mut self.run), std::mem::take(&mut self.seq), std::mem::take(&mut self.qual));
+        let (mut template, mut trio, mut repeat, mut run, mut seq, mut qual) = (
+            std::mem::take(&mut self.template),
+            std::mem::take(&mut self.trio),
+            std::mem::take(&mut self.repeat),
+            std::mem::take(&mut self.run),
+            std::mem::take(&mut self.seq),
+            std::mem::take(&mut self.qual),
+        );
         template.clear();
         let real = source.len().min(length + ROOM);
-        if plus { template.extend_from_slice(&source[..real]) } else { template.extend(source.iter().rev().take(real).map(|&b| complement(b))) }
+        if plus {
+            template.extend_from_slice(&source[..real])
+        } else {
+            template.extend(source.iter().rev().take(real).map(|&b| complement(b)))
+        }
         let dark = if m.dark.is_empty() { usize::MAX } else { real + m.adapter[mate].len() };
         extend(&mut template, &m.adapter[mate], length);
-        for i in dark.min(template.len())..template.len() { template[i] = BASES[draw(&m.dark[(mate * BEYOND + (i - dark).min(BEYOND - 1)) * 4..][..4], &mut rng)] }
+        for i in dark.min(template.len())..template.len() {
+            template[i] = BASES[draw(&m.dark[(mate * BEYOND + (i - dark).min(BEYOND - 1)) * 4..][..4], &mut rng)]
+        }
         trios(&template, &mut trio);
-        if m.repeats() { repeat::mark(&template, true, &mut repeat) }
+        if m.repeats() {
+            repeat::mark(&template, true, &mut repeat)
+        }
         runs(&template, &mut run);
         seq.clear();
         qual.clear();
@@ -307,7 +437,15 @@ impl Mate {
         let whole = if !m.repeats() && m.lengths.contains(&length) { length } else { m.lengths[0] };
         let row = if m.repeats() { super::reach(source.len(), whole) * 2 * LEVELS } else { 0 } + mate * LEVELS + level;
         let mut class = t.clean.sample(row, &mut rng);
-        if !m.flaws.is_empty() { class = flaws::rest(class, flaws.iter().filter(|x| x.0 < length).count(), [m.clean[row * CLEAN], m.clean[row * CLEAN + 1]], t.flawed(length), &mut rng) }
+        if !m.flaws.is_empty() {
+            class = flaws::rest(
+                class,
+                flaws.iter().filter(|x| x.0 < length).count(),
+                [m.clean[row * CLEAN], m.clean[row * CLEAN + 1]],
+                t.flawed(length),
+                &mut rng,
+            )
+        }
         keys.clear();
         keys.extend((0..real.min(length)).map(|i| site::key(&template, i, 1, false)));
         caught.clear();
@@ -321,7 +459,13 @@ impl Mate {
             }));
             // Those that hold no more than the faults of their molecule count as reads without errors by now, see `flaws::rest`.
             let (none, one, flawed) = (m.clean[row * CLEAN], m.clean[row * CLEAN + 1], t.flawed(length) as f32);
-            class = traps::class(class, caught.len(), [none, (one - none * flawed / (1.0 - flawed)).max(0.0)], traps.catch(length), &mut rng);
+            class = traps::class(
+                class,
+                caught.len(),
+                [none, (one - none * flawed / (1.0 - flawed)).max(0.0)],
+                traps.catch(length),
+                &mut rng,
+            );
         }
         // Of the numbers that a class holds, one is drawn and then written exactly.
         let errors = match class {
@@ -331,19 +475,57 @@ impl Mate {
                 class = super::counted(n);
                 n
             }
-            _ => if class < 3 { class } else { usize::MAX },
+            _ => {
+                if class < 3 {
+                    class
+                } else {
+                    usize::MAX
+                }
+            }
         };
         let part = if pair.is_some() { course[0] as usize } else { t.fall.sample(row, &mut rng) };
-        let fall = if part < FALLS { ((part as f64 + rng.unit()) * whole as f64 / FALLS as f64) as usize } else { usize::MAX }.min(dark);
-        let own = if m.own.is_empty() { None } else { super::group(errors).filter(|&g| g < m.groups()).map(|g| (m.groups() * mate + g) * m.lengths[0]) };
+        let fall =
+            if part < FALLS { ((part as f64 + rng.unit()) * whole as f64 / FALLS as f64) as usize } else { usize::MAX }.min(dark);
+        let own = if m.own.is_empty() {
+            None
+        } else {
+            super::group(errors).filter(|&g| g < m.groups()).map(|g| (m.groups() * mate + g) * m.lengths[0])
+        };
         let end = if m.repeats() { whole.min(fall).min(source.len()) } else { usize::MAX };
         let beyond = if end < whole { own.map_or(0.0, |row| m.due[row + end]) } else { 0.0 };
-        *self = Mate { rng, mate, level, course, class, exact: m.exact, dark, end, own, beyond, fall, template, trio, repeat, run, real, seq, qual, flaws, keys, caught, last: [k; 2], drawn: self.drawn.take(), ..Mate::default() };
+        *self = Mate {
+            rng,
+            mate,
+            level,
+            course,
+            class,
+            exact: m.exact,
+            dark,
+            end,
+            own,
+            beyond,
+            fall,
+            template,
+            trio,
+            repeat,
+            run,
+            real,
+            seq,
+            qual,
+            flaws,
+            keys,
+            caught,
+            last: [k; 2],
+            drawn: self.drawn.take(),
+            ..Mate::default()
+        };
     }
 
     /// Starts or passes an indel before this cycle. True after a deletion.
     fn indel(&mut self, t: &Tables) -> bool {
-        if self.inserted > 0 || self.at >= self.real { return false }
+        if self.inserted > 0 || self.at >= self.real {
+            return false;
+        }
         let (r, event) = ((self.run[self.at] as usize).min(RUN - 1), (self.rng.next() >> 32) as u32);
         if event < t.ins[r] {
             self.inserted = t.ins_size.sample(0, &mut self.rng) + 1;
@@ -371,10 +553,20 @@ impl Mate {
         // The machine reads what the molecule holds. Whether that is right depends on the reference.
         let real = self.flaws.iter().find(|x| x.0 == self.at).map_or(truth, |x| x.1);
         if let Some(x) = &mut self.drawn {
-            if self.at < self.real { x.push((self.at as u32, self.seq.len() as u32, site::errors([3, code(base) as u8, 0], code(real)))) }
+            if self.at < self.real {
+                x.push((self.at as u32, self.seq.len() as u32, site::errors([3, code(base) as u8, 0], code(real))))
+            }
         }
-        self.call = if base != truth { Call::Wrong } else if gap { Call::AfterGap } else { Call::Right };
-        if self.exact && self.call == Call::Wrong { self.class = super::next(self.class) }
+        self.call = if base != truth {
+            Call::Wrong
+        } else if gap {
+            Call::AfterGap
+        } else {
+            Call::Right
+        };
+        if self.exact && self.call == Call::Wrong {
+            self.class = super::next(self.class)
+        }
         if self.at < self.real {
             self.aligned += 1;
             self.genomic += 1;
@@ -394,7 +586,20 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
         rows.clear();
         for (x, gap) in mates.iter_mut().zip(&mut gaps) {
             *gap = cycle > 0 && x.indel(t);
-            rows.push(super::rows(&x.trio, x.at, cycle, x.mate, x.level, &x.course, if cycle < x.fall { x.class } else { FALLEN }, x.last, x.call, m.lengths[0], k, repeats.then(|| x.repeat.get(x.at).copied().unwrap_or(repeat::NONE))));
+            rows.push(super::rows(
+                &x.trio,
+                x.at,
+                cycle,
+                x.mate,
+                x.level,
+                &x.course,
+                if cycle < x.fall { x.class } else { FALLEN },
+                x.last,
+                x.call,
+                m.lengths[0],
+                k,
+                repeats.then(|| x.repeat.get(x.at).copied().unwrap_or(repeat::NONE)),
+            ));
         }
         m.net.tick(&rows, &mut state);
         m.net.errors(&rows, &state, &mut odds);
@@ -406,25 +611,60 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
                 t.site.apply(key, code(x.template[x.at]), &mut odds[i]);
             }
             let odds = &mut odds[i][PARTS[1]..PARTS[2]];
-            let (truth, lift) = (code(*x.template.get(x.at).unwrap_or(&b'A')), m.lift[(cycle >= x.fall) as usize] * x.own.map_or(1.0, |row| m.own[row + cycle] * if x.beyond > 0.0 && cycle < x.end { let due = m.due[row + cycle]; due / (due - x.beyond) } else { 1.0 }));
-            for (b, w) in odds.iter_mut().enumerate() { if b != truth { *w *= lift } }
+            let (truth, lift) = (
+                code(*x.template.get(x.at).unwrap_or(&b'A')),
+                m.lift[(cycle >= x.fall) as usize]
+                    * x.own.map_or(1.0, |row| {
+                        m.own[row + cycle]
+                            * if x.beyond > 0.0 && cycle < x.end {
+                                let due = m.due[row + cycle];
+                                due / (due - x.beyond)
+                            } else {
+                                1.0
+                            }
+                    }),
+            );
+            for (b, w) in odds.iter_mut().enumerate() {
+                if b != truth {
+                    *w *= lift
+                }
+            }
             if cycle > 0 && cycle + 1 == m.lengths[0] && !m.last.is_empty() {
                 let before = code(x.seq[cycle - 1]);
-                for (b, w) in odds.iter_mut().enumerate() { if b != truth { *w *= m.last[2 * x.mate + (b != before) as usize] } }
+                for (b, w) in odds.iter_mut().enumerate() {
+                    if b != truth {
+                        *w *= m.last[2 * x.mate + (b != before) as usize]
+                    }
+                }
             }
             if repeats && cycle < x.fall && x.at < x.real {
-                // Neither one error more than the read was to get, nor one less. Those that traps still hold for it are among them.
+                // Neither one error more than the read was to get, nor one less. Those that traps still hold for it are
+                // among them.
                 let ahead = x.caught.iter().filter(|c| c.0 >= x.at).count();
                 match super::owed(x.class) {
-                    Some(n) if n <= ahead => for (b, w) in odds.iter_mut().enumerate() { if b != truth { *w = 0.0 } },
+                    Some(n) if n <= ahead => {
+                        for (b, w) in odds.iter_mut().enumerate() {
+                            if b != truth {
+                                *w = 0.0
+                            }
+                        }
+                    }
                     Some(n) if cycle + n >= x.end => odds[truth] = 0.0,
                     _ => (),
                 }
             }
             let trap = x.caught.iter().find(|c| x.inserted == 0 && c.0 == x.at);
             x.trapped = trap.is_some();
-            if let Some(&(_, wrong)) = trap { for (b, w) in odds.iter_mut().enumerate() { *w = (b == wrong) as u8 as f32 } }
-            if x.at >= x.dark { for (b, w) in odds.iter_mut().enumerate() { *w = (b == truth) as u8 as f32 } }
+            if let Some(&(_, wrong)) = trap {
+                for (b, w) in odds.iter_mut().enumerate() {
+                    *w = (b == wrong) as u8 as f32
+                }
+            }
+            if x.at >= x.dark {
+                for (b, w) in odds.iter_mut().enumerate() {
+                    *w = (b == truth) as u8 as f32
+                }
+            }
             let base = x.base(gap, odds);
             x.seq.push(base);
             next.push((i, extra(x.call, code(base))));
@@ -435,18 +675,24 @@ fn sequence(m: &Illumina, t: &Tables, length: usize, mates: &mut [Mate]) {
                 let row = slot(cycle >= x.fall, x.call == Call::Wrong) * k;
                 weights.iter_mut().zip(&m.tilt[row..row + k]).for_each(|(w, f)| *w *= f);
             }
-            if let Some(traps) = t.traps.as_ref().filter(|_| x.trapped) { weights[..k].copy_from_slice(&traps.quality) }
+            if let Some(traps) = t.traps.as_ref().filter(|_| x.trapped) {
+                weights[..k].copy_from_slice(&traps.quality)
+            }
             let q = draw(&weights[..k], &mut x.rng);
             x.last = [q, x.last[0]];
             x.qual.push(m.alphabet[q] + 33);
-            if t.no_call[q] > 0 && (x.rng.next() as u32) < t.no_call[q] { x.seq[cycle] = b'N' }
+            if t.no_call[q] > 0 && (x.rng.next() as u32) < t.no_call[q] {
+                x.seq[cycle] = b'N'
+            }
         }
     }
 }
 
 /// Rows of `Illumina::tilt`.
 pub const SLOTS: usize = 4;
-pub fn slot(fallen: bool, wrong: bool) -> usize { 2 * fallen as usize + wrong as usize }
+pub fn slot(fallen: bool, wrong: bool) -> usize {
+    2 * fallen as usize + wrong as usize
+}
 /// Rows of the counts of `agreement`.
 pub const COUNTS: usize = SLOTS + 2;
 
@@ -455,11 +701,23 @@ pub const AGREE: usize = 16_000;
 
 /// What the last cycle shows, [mate][the right base, the base before again, another one].
 pub type Ends = [[u64; 3]; 2];
-pub fn ending(base: usize, before: usize, due: usize) -> usize { if base == due { 0 } else if base == before { 1 } else { 2 } }
+pub fn ending(base: usize, before: usize, due: usize) -> usize {
+    if base == due {
+        0
+    } else if base == before {
+        1
+    } else {
+        2
+    }
+}
 
-/// What a model writes. Bases like `Illumina::tilt`, and in two more rows, before and after the fall, those that show a flaw of the
-/// molecule. Errors of the machine like `Illumina::own`, and last cycles.
-pub struct Written { pub bases: Vec<u64>, pub few: Vec<f64>, pub ends: Ends }
+/// What a model writes. Bases like `Illumina::tilt`, and in two more rows, before and after the fall, those that show a
+/// flaw of the molecule. Errors of the machine like `Illumina::own`, and last cycles.
+pub struct Written {
+    pub bases: Vec<u64>,
+    pub few: Vec<f64>,
+    pub ends: Ends,
+}
 
 /// How often readings of one place agree on an error, from many places of the reference. Reads start at different bases,
 /// as errors gather at late cycles. The agreement is left out unless `wanted`, as sorting all readings takes time and memory.
@@ -471,7 +729,19 @@ pub fn agreement(m: &Illumina, reference: &[Contig], seed: u64, wanted: bool) ->
     let parts = (0..AGREE).into_par_iter().map(|i| {
         let (mut rng, mut mates, mut starts, mut wrong) = (Rng::new(seed, i as u64), Vec::new(), Vec::new(), Vec::new());
         let mut x = rng.below(total);
-        let seq = &reference.iter().find(|c| { let n = c.seq.len(); if x < n { true } else { x -= n; false } }).unwrap().seq;
+        let seq = &reference
+            .iter()
+            .find(|c| {
+                let n = c.seq.len();
+                if x < n {
+                    true
+                } else {
+                    x -= n;
+                    false
+                }
+            })
+            .unwrap()
+            .seq;
         let (mate, plus) = (rng.below(2), rng.below(2) == 0);
         for _ in 0..WIDTH {
             // The first base read, then the fragment that reaches from it in reading direction.
@@ -482,7 +752,18 @@ pub fn agreement(m: &Illumina, reference: &[Contig], seed: u64, wanted: bool) ->
             let pair = t.pair(m, levels, source, plus == (mate == 0), &mut rng);
             let mut read = Mate { drawn: Some(Vec::new()), ..Mate::default() };
             let source = &flaws::molecule(source, &m.flaws, &mut rng, &mut wrong)[..];
-            read.begin(m, &t, length, mate, levels[mate], pair, source, plus, flaws::along(&wrong, size, plus), Rng::new(rng.next(), 0));
+            read.begin(
+                m,
+                &t,
+                length,
+                mate,
+                levels[mate],
+                pair,
+                source,
+                plus,
+                flaws::along(&wrong, size, plus),
+                Rng::new(rng.next(), 0),
+            );
             mates.push(read);
             starts.push(first - x);
         }
@@ -490,18 +771,25 @@ pub fn agreement(m: &Illumina, reference: &[Contig], seed: u64, wanted: bool) ->
         // Reverse reads run towards lower places.
         let reach = length + ROOM;
         let from = i as u32 * 4 * reach as u32;
-        let (mut readings, mut seen) = (Vec::new(), Written { bases: vec![0; COUNTS * k], few: vec![0.0; m.own.len()], ends: Ends::default() });
+        let (mut readings, mut seen) =
+            (Vec::new(), Written { bases: vec![0; COUNTS * k], few: vec![0.0; m.own.len()], ends: Ends::default() });
         for (read, first) in mates.iter().zip(starts) {
             for &(at, cycle, errors) in read.drawn.as_ref().unwrap() {
                 let t = cycle as usize;
                 let (fallen, flawed) = (t >= read.fall, read.flaws.iter().any(|x| x.0 == at as usize));
                 let row = if flawed { SLOTS + fallen as usize } else { slot(fallen, errors > 0) };
                 seen.bases[row * k + values[read.qual[t] as usize]] += 1;
-                if let (Some(row), true) = (read.own, errors > 0 && !fallen && read.real >= length) { seen.few[row + t] += 1.0 }
+                if let (Some(row), true) = (read.own, errors > 0 && !fallen && read.real >= length) {
+                    seen.few[row + t] += 1.0
+                }
                 let [base, before] = [t, t.max(1) - 1].map(|t| code(read.seq[t]));
-                if t + 1 == length && !flawed && base < 4 { seen.ends[read.mate][ending(base, before, code(read.template[at as usize]))] += 1 }
+                if t + 1 == length && !flawed && base < 4 {
+                    seen.ends[read.mate][ending(base, before, code(read.template[at as usize]))] += 1
+                }
                 let place = if plus { reach + first + at as usize } else { reach + first - at as usize };
-                if wanted { readings.push((from + place as u32, errors)) }
+                if wanted {
+                    readings.push((from + place as u32, errors))
+                }
             }
         }
         (readings, seen)
@@ -525,12 +813,22 @@ mod tests {
     fn levels_that_never_met_take_the_nearest_pair() {
         assert!(alike(&[]).is_empty());
         // Three pairs of levels 2 and 5, one of 2 and 9, and one of 7 and 5.
-        let pairs: Vec<u8> = [[2, 5], [2, 5], [2, 5], [2, 9], [7, 5]].iter().flat_map(|x| { let mut p = [0; PAIR]; p[..2].copy_from_slice(x); p }).collect();
+        let pairs: Vec<u8> = [[2, 5], [2, 5], [2, 5], [2, 9], [7, 5]]
+            .iter()
+            .flat_map(|x| {
+                let mut p = [0; PAIR];
+                p[..2].copy_from_slice(x);
+                p
+            })
+            .collect();
         let at = alike(&pairs);
         let find = |a: usize, b: usize| at[a * LEVELS + b];
         assert_eq!([find(2, 5), find(2, 9), find(7, 5)], [(0, 3), (3, 4), (4, 5)]);
         // The first read decides more than the second, and halfway the lower level is taken.
-        assert_eq!([find(3, 8), find(6, 9), find(2, 7), find(0, 0), find(LEVELS - 1, LEVELS - 1)], [(3, 4), (4, 5), (0, 3), (0, 3), (4, 5)]);
+        assert_eq!(
+            [find(3, 8), find(6, 9), find(2, 7), find(0, 0), find(LEVELS - 1, LEVELS - 1)],
+            [(3, 4), (4, 5), (0, 3), (0, 3), (4, 5)]
+        );
         assert!(at.iter().all(|(a, b)| a < b));
     }
 

@@ -1,0 +1,119 @@
+//! Commands and options.
+
+use clap::{Args, Parser, Subcommand};
+use mimik::memory;
+use std::path::PathBuf;
+
+/// Simulate sequencing reads that behave like real ones
+#[derive(Parser)]
+#[command(
+    version,
+    after_help = "Example: mimik dna --reference genome.fa --model novaseq-x.mimik --coverage 30x --output sample"
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Simulate reads of a genome
+    Dna(Dna),
+    /// Learn a model from aligned reads
+    Train(Train),
+    /// List the models at hand, or describe one
+    Models {
+        /// Name of a listed model, or path of a .mimik file
+        #[arg(long, value_name = "MODEL")]
+        info: Option<String>,
+    },
+}
+
+#[derive(Args)]
+pub struct Dna {
+    /// Genome to read, one FASTA for each haplotype
+    #[arg(long, required = true, num_args = 1.., value_name = "FASTA")]
+    pub reference: Vec<PathBuf>,
+    /// Model of the sequencing machine, a .mimik file
+    #[arg(long)]
+    pub model: PathBuf,
+    /// Depth over all haplotypes, such as 30x
+    #[arg(long, value_name = "DEPTH", value_parser = coverage)]
+    pub coverage: f64,
+    /// Beginning of the names of the new files
+    #[arg(long, value_name = "PREFIX")]
+    pub output: String,
+    /// Same number, same reads [default: another one each time]
+    #[arg(long, value_name = "NUMBER")]
+    pub seed: Option<u64>,
+    /// Make each seed a sequencing run of its own instead of an average one
+    #[arg(long)]
+    pub vary_run: bool,
+    /// Length of each mate [default: the longest of the model]
+    #[arg(long, value_name = "BASES", help_heading = "Illumina only")]
+    pub read_length: Option<usize>,
+    /// Share of pairs that repeat the molecule before them, 0 to 0.9 [default: as the model]
+    #[arg(long, value_name = "SHARE", value_parser = share, help_heading = "Illumina only")]
+    pub copies: Option<f32>,
+    #[command(flatten)]
+    pub common: Common,
+}
+
+#[derive(Args)]
+pub struct Train {
+    /// Genome that the reads were aligned to
+    #[arg(long, value_name = "FASTA")]
+    pub reference: PathBuf,
+    /// Aligned reads: Illumina pairs, PacBio HiFi or nanopore
+    #[arg(long)]
+    pub bam: PathBuf,
+    /// The new model, a .mimik file
+    #[arg(long, value_name = "MODEL")]
+    pub output: PathBuf,
+    /// illumina, pacbio or nanopore [default: what the BAM says]
+    #[arg(long)]
+    pub platform: Option<String>,
+    /// Model to start from. Helps most with few reads
+    #[arg(long, value_name = "MODEL")]
+    pub start: Option<PathBuf>,
+    /// How much to learn from, times the usual amount. Takes as much more time and memory
+    #[arg(long, value_name = "TIMES", default_value = "1", value_parser = budget)]
+    pub budget: f64,
+    /// Same number, same model
+    #[arg(long, value_name = "NUMBER", default_value_t = 1)]
+    pub seed: u64,
+    #[command(flatten)]
+    pub common: Common,
+}
+
+#[derive(Args)]
+#[command(next_help_heading = "Running")]
+pub struct Common {
+    /// Processor threads [default: all]
+    #[arg(long, value_name = "NUMBER", value_parser = clap::value_parser!(u16).range(1..))]
+    pub threads: Option<u16>,
+    /// Most memory to use, such as 12G [default: what is free]
+    #[arg(long, value_name = "SIZE", value_parser = memory::parse)]
+    pub memory: Option<usize>,
+    /// Replace files that exist
+    #[arg(long)]
+    pub overwrite: bool,
+    /// Show only warnings and errors
+    #[arg(long)]
+    pub quiet: bool,
+}
+
+fn budget(text: &str) -> std::result::Result<f64, String> {
+    text.parse::<f64>().ok().filter(|x| (0.01..=100.0).contains(x)).ok_or("use a number from 0.01 to 100".into())
+}
+
+fn share(text: &str) -> std::result::Result<f32, String> {
+    text.parse::<f32>().ok().filter(|x| (0.0..=0.9).contains(x)).ok_or("use a share from 0 to 0.9, such as 0.1".into())
+}
+
+fn coverage(text: &str) -> std::result::Result<f64, String> {
+    match text.trim_end_matches(['x', 'X']).parse::<f64>() {
+        Ok(v) if v.is_finite() && v > 0.0 => Ok(v),
+        _ => Err("use a positive depth such as 30x".into()),
+    }
+}

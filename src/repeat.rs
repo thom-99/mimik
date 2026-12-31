@@ -1,5 +1,5 @@
-//! Repeats of short units, such as CACACACA. Every machine reads long ones worse, and what matters is their whole length, which no
-//! window of a few neighbours shows.
+//! Repeats of short units, such as CACACACA. Every machine reads long ones worse, and what matters is their whole
+//! length, which no window of a few neighbours shows.
 
 /// Longest unit.
 const UNIT: usize = 6;
@@ -21,17 +21,32 @@ pub fn mark(seq: &[u8], runs: bool, out: &mut Vec<u8>) {
         let edges = if unit == 1 { &RUNS } else { &LONG };
         let mut at = unit;
         while at < seq.len() {
-            if seq[at] != seq[at - unit] || seq[at] == b'N' { at += 1; continue }
+            if seq[at] != seq[at - unit] || seq[at] == b'N' {
+                at += 1;
+                continue;
+            }
             let start = at - unit;
-            while at < seq.len() && seq[at] == seq[at - unit] { at += 1 }
+            while at < seq.len() && seq[at] == seq[at - unit] {
+                at += 1
+            }
             let size = at - start;
             // A run of one base repeats units of every length.
-            if size < edges[0].max(3 * unit) || unit > 1 && seq[start..start + unit].iter().all(|&b| b == seq[start]) { continue }
+            if size < edges[0].max(3 * unit) || unit > 1 && seq[start..start + unit].iter().all(|&b| b == seq[start]) {
+                continue;
+            }
             let class = edges.iter().rposition(|&x| size >= x).unwrap_or(0);
             for i in 0..size {
-                if longest[start + i] >= size as u32 { continue }
+                if longest[start + i] >= size as u32 {
+                    continue;
+                }
                 longest[start + i] = size as u32;
-                let place = if i < (2 * unit).max(4) { 0 } else if i + unit >= size { 2 } else { 1 };
+                let place = if i < (2 * unit).max(4) {
+                    0
+                } else if i + unit >= size {
+                    2
+                } else {
+                    1
+                };
                 out[start + i] = (((unit - 1).min(4) * 5 + class) * 3 + place) as u8;
             }
         }
@@ -49,15 +64,21 @@ pub fn pairs(seq: &[u8]) -> Vec<(usize, usize)> {
     let (mut out, mut at) = (Vec::new(), 2);
     while at < seq.len() {
         let start = at - 2;
-        while at < seq.len() && seq[at] == seq[at - 2] && seq[at] != b'N' { at += 1 }
-        if at - start >= PAIRS[0] && seq[start] != seq[start + 1] { out.push((start, at)) }
+        while at < seq.len() && seq[at] == seq[at - 2] && seq[at] != b'N' {
+            at += 1
+        }
+        if at - start >= PAIRS[0] && seq[start] != seq[start + 1] {
+            out.push((start, at))
+        }
         at += 1;
     }
     out
 }
 
 /// Class of a repeat of `size` bases.
-pub fn class(size: usize) -> usize { PAIRS.iter().rposition(|&x| size >= x).unwrap_or(0) }
+pub fn class(size: usize) -> usize {
+    PAIRS.iter().rposition(|&x| size >= x).unwrap_or(0)
+}
 
 #[cfg(test)]
 mod tests {
@@ -73,7 +94,10 @@ mod tests {
     fn places_know_the_repeat_around_them() {
         // Five units of CA between other bases: the fifth of nine bases on is inside, the last unit is the end.
         let two = |class: usize, place: usize| (5 + class) as u8 * 3 + place as u8;
-        assert_eq!(kinds(b"GGCACACACACATT", false), [&[NONE; 2][..], &[two(1, 0); 4], &[two(1, 1); 4], &[two(1, 2); 2], &[NONE; 2]].concat());
+        assert_eq!(
+            kinds(b"GGCACACACACATT", false),
+            [&[NONE; 2][..], &[two(1, 0); 4], &[two(1, 1); 4], &[two(1, 2); 2], &[NONE; 2]].concat()
+        );
         // Two units are no repeat, and a run of one base counts where asked for only.
         assert_eq!(kinds(b"GGCACATT", false), [NONE; 8]);
         assert_eq!(kinds(b"CAAAAAAT", false), [NONE; 8]);
@@ -89,7 +113,9 @@ mod tests {
         assert_eq!(pairs(b"GGCACACACACATT"), [(2, 12)]);
         assert_eq!(pairs(b"CACACACAGGTGTGTGTGT"), [(9, 19)]); // eight letters are too few
         assert_eq!(pairs(b"CACACACACTCTCTCTCTC"), [(0, 9), (8, 19)]); // two may share a letter
-        assert!(pairs(&[b'A'; 40]).is_empty() && pairs(&[b'N'; 40]).is_empty() && pairs(b"").is_empty() && pairs(b"A").is_empty());
+        assert!(
+            pairs(&[b'A'; 40]).is_empty() && pairs(&[b'N'; 40]).is_empty() && pairs(b"").is_empty() && pairs(b"A").is_empty()
+        );
         assert_eq!([9, 11, 12, 19, 27, 28, 39, 40, 900].map(class), [0, 0, 1, 2, 3, 4, 4, 5, 5]);
     }
 

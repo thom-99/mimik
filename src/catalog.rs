@@ -26,7 +26,9 @@ fn files() -> Vec<(String, PathBuf)> {
         for path in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|x| x.path()) {
             let (Some(name), true) = (path.file_stem(), path.extension().is_some_and(|e| e == "mimik")) else { continue };
             let name = name.to_string_lossy().into_owned();
-            if all.iter().all(|x| x.0 != name) { all.push((name, path)) }
+            if all.iter().all(|x| x.0 != name) {
+                all.push((name, path))
+            }
         }
     }
     all.sort();
@@ -34,12 +36,15 @@ fn files() -> Vec<(String, PathBuf)> {
 }
 
 fn nothing() -> Problem {
-    Problem::new("No models found").advice("Put .mimik files into a folder and name it in the variable MIMIK_MODELS, or train one with `mimik train`.")
+    Problem::new("No models found")
+        .advice("Put .mimik files into a folder and name it in the variable MIMIK_MODELS, or train one with `mimik train`.")
 }
 
 pub fn list() -> Result<String> {
     let files = files();
-    if files.is_empty() { return Err(nothing().into()) }
+    if files.is_empty() {
+        return Err(nothing().into());
+    }
     let mut rows = vec![["MODEL", "PLATFORM", "READ LENGTH", "MODE"].map(String::from)];
     for (name, path) in &files {
         rows.push(match Model::load(path) {
@@ -48,25 +53,35 @@ pub fn list() -> Result<String> {
         });
     }
     let wide: Vec<usize> = (0..4).map(|i| rows.iter().map(|r| r[i].chars().count()).max().unwrap()).collect();
-    let mut text: String = rows.iter().map(|r| {
-        let line: Vec<String> = r.iter().zip(&wide).map(|(x, &w)| format!("{x:w$}")).collect();
-        format!("{}\n", line.join("   ").trim_end())
-    }).collect();
+    let mut text: String = rows
+        .iter()
+        .map(|r| {
+            let line: Vec<String> = r.iter().zip(&wide).map(|(x, &w)| format!("{x:w$}")).collect();
+            format!("{}\n", line.join("   ").trim_end())
+        })
+        .collect();
     let mut places: Vec<_> = files.iter().filter_map(|x| x.1.parent()).collect();
     places.dedup();
-    for p in places { text += &format!("\nFolder: {}", p.display()) }
+    for p in places {
+        text += &format!("\nFolder: {}", p.display())
+    }
     Ok(text + "\nDetails: mimik models --info MODEL")
 }
 
 /// Describes a model given by name or path.
 pub fn info(which: &str) -> Result<String> {
     let path = Path::new(which);
-    let path = if path.is_file() { path.to_path_buf() } else {
+    let path = if path.is_file() {
+        path.to_path_buf()
+    } else {
         let files = files();
         let Some(x) = files.iter().find(|x| x.0 == which) else {
             let names: Vec<_> = files.iter().map(|x| &x.0[..]).collect();
-            return Err(Problem::new("Unknown model").fact("Requested", which).fact("Known", if names.is_empty() { "none".into() } else { names.join(", ") })
-                .advice("Choose a known model or give the path of a .mimik file.").into());
+            return Err(Problem::new("Unknown model")
+                .fact("Requested", which)
+                .fact("Known", if names.is_empty() { "none".into() } else { names.join(", ") })
+                .advice("Choose a known model or give the path of a .mimik file.")
+                .into());
         };
         x.1.clone()
     };
@@ -74,7 +89,11 @@ pub fn info(which: &str) -> Result<String> {
 }
 
 fn platform(p: &Profile) -> &'static str {
-    match p { Profile::Illumina(_) => "Illumina", Profile::Pacbio(_) => "PacBio", Profile::Nanopore(_) => "Nanopore" }
+    match p {
+        Profile::Illumina(_) => "Illumina",
+        Profile::Pacbio(_) => "PacBio",
+        Profile::Nanopore(_) => "Nanopore",
+    }
 }
 
 fn span(p: &Profile) -> String {
@@ -91,7 +110,9 @@ fn mode(m: &Model) -> &'static str {
     match &m.profile {
         Profile::Illumina(_) => "Paired",
         Profile::Pacbio(_) => "HiFi",
-        Profile::Nanopore(_) => ["sup", "hac", "fast"].iter().zip(["SUP", "HAC", "Fast"]).find(|x| caller.contains(x.0)).map_or(UNKNOWN, |x| x.1),
+        Profile::Nanopore(_) => {
+            ["sup", "hac", "fast"].iter().zip(["SUP", "HAC", "Fast"]).find(|x| caller.contains(x.0)).map_or(UNKNOWN, |x| x.1)
+        }
     }
 }
 
@@ -116,16 +137,31 @@ fn describe(path: &Path, m: &Model) -> String {
         ("Chemistry", told(&m.about.chemistry)),
         ("Mode", mode(m).into()),
     ];
-    if !matches!(m.profile, Profile::Illumina(_)) { rows.push(("Basecaller", told(&m.about.basecaller))) }
+    if !matches!(m.profile, Profile::Illumina(_)) {
+        rows.push(("Basecaller", told(&m.about.basecaller)))
+    }
     let (reads, identity) = match &m.profile {
-        Profile::Illumina(x) => { rows.extend(short(x)); (x.reads, x.mean_identity) }
-        Profile::Pacbio(x) | Profile::Nanopore(x) => { rows.extend(long(x)); (x.reads, x.mean_identity) }
+        Profile::Illumina(x) => {
+            rows.extend(short(x));
+            (x.reads, x.mean_identity)
+        }
+        Profile::Pacbio(x) | Profile::Nanopore(x) => {
+            rows.extend(long(x));
+            (x.reads, x.mean_identity)
+        }
     };
     rows.extend([
         ("Mean identity", format!("{:.2}%", 100.0 * identity)),
         ("Learned from", format!("{} reads", count(reads))),
         ("Network saw", m.made.as_ref().map_or_else(|| UNKNOWN.into(), made)),
-        ("Runs", if m.runs.len() < FEWEST { "writes an average run only".into() } else { format!("{} known, so --vary-run gives every seed a run of its own", m.runs.len()) }),
+        (
+            "Runs",
+            if m.runs.len() < FEWEST {
+                "writes an average run only".into()
+            } else {
+                format!("{} known, so --vary-run gives every seed a run of its own", m.runs.len())
+            },
+        ),
         ("Origin of reads", told(&m.about.reads_from)),
         ("Licence", told(&m.about.licence)),
         ("Limitations", told(&m.about.limits)),
@@ -140,12 +176,29 @@ fn describe(path: &Path, m: &Model) -> String {
 fn short(m: &Illumina) -> Vec<(&'static str, String)> {
     let lengths: Vec<String> = m.lengths.iter().rev().map(|x| x.to_string()).collect();
     let sum: f32 = m.insert[1..].iter().sum();
-    let part = |share: f32| { let mut x = share * sum; 1 + m.insert[1..].iter().position(|w| { x -= w; x <= 0.0 }).unwrap_or(m.insert.len() - 2) };
+    let part = |share: f32| {
+        let mut x = share * sum;
+        1 + m.insert[1..]
+            .iter()
+            .position(|w| {
+                x -= w;
+                x <= 0.0
+            })
+            .unwrap_or(m.insert.len() - 2)
+    };
     let mut rows = vec![
-        ("Read lengths", format!("up to 2 x {} bp (choose with --read-length), learned from {} bp", m.lengths[0], lengths.join(", "))),
+        (
+            "Read lengths",
+            format!("up to 2 x {} bp (choose with --read-length), learned from {} bp", m.lengths[0], lengths.join(", ")),
+        ),
         ("Fragments", format!("median {} bp, 90% between {} and {} bp", part(0.5), part(0.05), part(0.95))),
     ];
-    if m.copies > 0.0 { rows.push(("Copies", format!("{:.1}% of the pairs repeat the molecule before them (choose with --copies)", 100.0 * m.copies))) }
+    if m.copies > 0.0 {
+        rows.push((
+            "Copies",
+            format!("{:.1}% of the pairs repeat the molecule before them (choose with --copies)", 100.0 * m.copies),
+        ))
+    }
     rows
 }
 
@@ -162,8 +215,14 @@ fn wrap(text: &str, width: usize, indent: usize) -> String {
     let (mut out, mut used) = (String::new(), 0);
     for word in text.split(' ') {
         let n = word.chars().count();
-        if used > 0 && used + 1 + n > width { out += &format!("\n{:indent$}", ""); used = 0 }
-        if used > 0 { out.push(' '); used += 1 }
+        if used > 0 && used + 1 + n > width {
+            out += &format!("\n{:indent$}", "");
+            used = 0
+        }
+        if used > 0 {
+            out.push(' ');
+            used += 1
+        }
         out += word;
         used += n;
     }

@@ -19,6 +19,7 @@ impl Rng {
 
     /// xoshiro256++
     #[inline]
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> u64 {
         let s = &mut self.0;
         let out = s[0].wrapping_add(s[3]).rotate_left(23).wrapping_add(s[0]);
@@ -43,20 +44,6 @@ impl Rng {
         (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()
     }
 
-    /// Gamma with mean one (Marsaglia and Tsang, boosted for shapes below one).
-    pub fn gamma(&mut self, shape: f64) -> f64 {
-        let d = shape.max(1.0 + shape * (shape < 1.0) as u8 as f64) - 1.0 / 3.0;
-        let c = 1.0 / (9.0 * d).sqrt();
-        loop {
-            let x = self.normal();
-            let v = (1.0 + c * x).powi(3);
-            if v > 0.0 && (1.0 - self.unit()).ln() < 0.5 * x * x + d - d * v + d * v.ln() {
-                let boost = if shape < 1.0 { (1.0 - self.unit()).powf(1.0 / shape) } else { 1.0 };
-                return d * v * boost / shape;
-            }
-        }
-    }
-
     /// Uniform in 0..n.
     #[inline]
     pub fn below(&mut self, n: usize) -> usize {
@@ -73,7 +60,7 @@ pub struct Alias {
 
 impl Alias {
     pub fn new(weights: &[f32], k: usize) -> Self {
-        assert!(k <= 256 && weights.len() % k == 0);
+        assert!(k <= 256 && weights.len().is_multiple_of(k));
         let mut keep = vec![u32::MAX; weights.len()];
         let mut other: Vec<u8> = (0..weights.len()).map(|i| (i % k) as u8).collect();
         for (row, w) in weights.chunks(k).enumerate() {
@@ -102,7 +89,11 @@ impl Alias {
         let u = rng.next();
         let i = (((u >> 32) * self.k as u64) >> 32) as usize;
         let at = row * self.k + i;
-        if u as u32 <= self.keep[at] { i } else { self.other[at] as usize }
+        if u as u32 <= self.keep[at] {
+            i
+        } else {
+            self.other[at] as usize
+        }
     }
 }
 
@@ -124,17 +115,6 @@ mod tests {
                 assert!((seen[i] - w[row * 4 + i] as f64 / 10.0).abs() < 0.005, "{seen:?}");
                 assert!(w[row * 4 + i] > 0.0 || seen[i] == 0.0);
             }
-        }
-    }
-
-    #[test]
-    fn gamma_has_unit_mean_and_requested_spread() {
-        let mut rng = Rng::new(9, 0);
-        for shape in [0.4, 1.0, 5.0] {
-            let x: Vec<f64> = (0..300_000).map(|_| rng.gamma(shape)).collect();
-            let mean = x.iter().sum::<f64>() / x.len() as f64;
-            let var = x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / x.len() as f64;
-            assert!((mean - 1.0).abs() < 0.02 && (var * shape - 1.0).abs() < 0.05, "{shape} {mean} {var}");
         }
     }
 

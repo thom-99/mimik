@@ -17,13 +17,18 @@ const EDGE: usize = 8;
 
 /// Best scores of one row of the table and those of paths that end in a deletion. Cells start at `EDGE`.
 #[derive(Default)]
-struct Row { best: Vec<i32>, gap: Vec<i32> }
+struct Row {
+    best: Vec<i32>,
+    gap: Vec<i32>,
+}
 
 impl Row {
     /// Keeps `n` cells and gives room for `room` in all. What was never written cannot be reached.
     fn fit(&mut self, n: usize, room: usize) {
         for v in [&mut self.best, &mut self.gap] {
-            if v.is_empty() { v.resize(EDGE, NEVER) }
+            if v.is_empty() {
+                v.resize(EDGE, NEVER)
+            }
             v.truncate(EDGE + n);
             v.resize(EDGE + room.max(n) + EDGE, NEVER);
         }
@@ -48,15 +53,25 @@ fn fill(above: &Row, shift: usize, base: u8, read: &[u8], row: &mut Row, from: &
         let mut bits = 0;
         let (open, go) = (above.best[EDGE + shift + x] - OPEN - EXTEND, above.gap[EDGE + shift + x] - EXTEND);
         let deletion = open.max(go);
-        if go > open { bits |= 4 }
+        if go > open {
+            bits |= 4
+        }
         if x > 0 {
             let (open, go) = (row.best[EDGE + x - 1] - OPEN - EXTEND, insertion - EXTEND);
             insertion = open.max(go);
-            if go > open { bits |= 8 }
+            if go > open {
+                bits |= 8
+            }
         }
         let mut top = above.best[EDGE + shift + x - 1] + if base == read[x] { MATCH } else { MISMATCH };
-        if deletion > top { top = deletion; bits |= 1 }
-        if insertion > top { top = insertion; bits = (bits & !1) | 2 }
+        if deletion > top {
+            top = deletion;
+            bits |= 1
+        }
+        if insertion > top {
+            top = insertion;
+            bits = (bits & !1) | 2
+        }
         (row.best[EDGE + x], row.gap[EDGE + x], from[x]) = (top, deletion, bits);
     }
 }
@@ -72,7 +87,11 @@ mod fast {
     pub unsafe fn fill(above: &Row, shift: usize, base: u8, read: &[u8], row: &mut Row, from: &mut [u8]) {
         let n = from.len();
         let room = n.next_multiple_of(8);
-        assert!(shift + EDGE + room <= above.best.len().min(above.gap.len()) && EDGE + room <= row.best.len().min(row.gap.len()) && n <= read.len());
+        assert!(
+            shift + EDGE + room <= above.best.len().min(above.gap.len())
+                && EDGE + room <= row.best.len().min(row.gap.len())
+                && n <= read.len()
+        );
         let all = |x: i32| _mm256_set1_epi32(x);
         let up = _mm256_setr_epi32(0, 0, 1, 2, 3, 4, 5, 6);
         let mut carry = all(NEVER);
@@ -82,13 +101,18 @@ mod fast {
         let (mut text, mut out) = ([0u8; 8], [0u8; 8]);
         for x in (0..n).step_by(8) {
             let rest = (n - x).min(8);
-            let bases = if x + 8 <= read.len() { read.as_ptr().add(x) } else {
+            let bases = if x + 8 <= read.len() {
+                read.as_ptr().add(x)
+            } else {
                 text[..rest].copy_from_slice(&read[x..x + rest]);
                 text.as_ptr()
             };
             let same = _mm256_cmpeq_epi32(_mm256_cvtepu8_epi32(_mm_loadl_epi64(bases.cast())), all(base as i32));
             let at = |v: &Vec<i32>, i: usize| _mm256_loadu_si256(v.as_ptr().add(i).cast());
-            let (open, go) = (_mm256_sub_epi32(at(&above.best, EDGE + shift + x), all(OPEN + EXTEND)), _mm256_sub_epi32(at(&above.gap, EDGE + shift + x), all(EXTEND)));
+            let (open, go) = (
+                _mm256_sub_epi32(at(&above.best, EDGE + shift + x), all(OPEN + EXTEND)),
+                _mm256_sub_epi32(at(&above.gap, EDGE + shift + x), all(EXTEND)),
+            );
             let deletion = _mm256_max_epi32(open, go);
             let more = _mm256_cmpgt_epi32(go, open);
             let score = _mm256_blendv_epi8(all(MISMATCH), all(MATCH), same);
@@ -112,7 +136,10 @@ mod fast {
             let went = _mm256_blend_epi32::<0b1>(_mm256_permutevar8x32_epi32(on, up), goes);
             goes = _mm256_permutevar8x32_epi32(on, all(7));
             let bit = |mask: __m256i, bit: i32| _mm256_and_si256(mask, all(bit));
-            let bits = _mm256_or_si256(_mm256_or_si256(bit(more, 4), bit(went, 8)), _mm256_or_si256(bit(gained, 2), _mm256_andnot_si256(gained, bit(lost, 1))));
+            let bits = _mm256_or_si256(
+                _mm256_or_si256(bit(more, 4), bit(went, 8)),
+                _mm256_or_si256(bit(gained, 2), _mm256_andnot_si256(gained, bit(lost, 1))),
+            );
             _mm256_storeu_si256(row.best.as_mut_ptr().add(EDGE + x).cast(), best);
             _mm256_storeu_si256(row.gap.as_mut_ptr().add(EDGE + x).cast(), deletion);
             let narrow = _mm_packus_epi32(_mm256_castsi256_si128(bits), _mm256_extracti128_si256::<1>(bits));
@@ -122,9 +149,15 @@ mod fast {
     }
 }
 
-fn search(template: &[u8], read: &[u8], path: &[usize], fill: impl Fn(&Row, usize, u8, &[u8], &mut Row, &mut [u8])) -> Vec<(Kind, usize)> {
+fn search(
+    template: &[u8],
+    read: &[u8],
+    path: &[usize],
+    fill: impl Fn(&Row, usize, u8, &[u8], &mut Row, &mut [u8]),
+) -> Vec<(Kind, usize)> {
     let rows = template.len() + 1;
-    let window = |i: usize| (path[i.saturating_sub(1)].saturating_sub(BAND), (path[(i + 1).min(rows - 1)] + BAND).min(read.len()));
+    let window =
+        |i: usize| (path[i.saturating_sub(1)].saturating_sub(BAND), (path[(i + 1).min(rows - 1)] + BAND).min(read.len()));
     // Every cell looks at the base before it. Nothing comes before the first.
     let read: Vec<u8> = [&[0], read].concat();
     let (mut from, mut starts): (Vec<u8>, _) = (Vec::with_capacity(rows * (2 * BAND + 4)), Vec::with_capacity(rows));
@@ -137,7 +170,9 @@ fn search(template: &[u8], read: &[u8], path: &[usize], fill: impl Fn(&Row, usiz
         from.resize(at + n, 0);
         above.fit(if i == 0 { 0 } else { starts[i].0 - starts[i - 1].0 }, high + 1 - before);
         // The path starts in front of the first base, as if it came from a match.
-        if i == 0 { above.best[EDGE - 1] = -MISMATCH }
+        if i == 0 {
+            above.best[EDGE - 1] = -MISMATCH
+        }
         row.fit(0, n);
         fill(&above, low - before, if i > 0 { template[i - 1] } else { 1 }, &read[low..], &mut row, &mut from[at..]);
         above.best[EDGE - 1] = NEVER;
@@ -150,11 +185,29 @@ fn search(template: &[u8], read: &[u8], path: &[usize], fill: impl Fn(&Row, usiz
     while i > 0 || j > 0 {
         let (row, low) = starts[i];
         let bits: u8 = from[row + j - low];
-        if gap == 0 { gap = bits & 3 }
+        if gap == 0 {
+            gap = bits & 3
+        }
         let kind = match gap {
-            1 => { i -= 1; if bits & 4 == 0 { gap = 0 } Kind::Deletion }
-            2 => { j -= 1; if bits & 8 == 0 { gap = 0 } Kind::Insertion }
-            _ => { i -= 1; j -= 1; Kind::Match }
+            1 => {
+                i -= 1;
+                if bits & 4 == 0 {
+                    gap = 0
+                }
+                Kind::Deletion
+            }
+            2 => {
+                j -= 1;
+                if bits & 8 == 0 {
+                    gap = 0
+                }
+                Kind::Insertion
+            }
+            _ => {
+                i -= 1;
+                j -= 1;
+                Kind::Match
+            }
         };
         match ops.last_mut() {
             Some(last) if last.0 == kind => last.1 += 1,
@@ -177,9 +230,15 @@ mod tests {
         for i in 0..=a.len() {
             for j in 0..=b.len() {
                 let mut top = if i + j == 0 { 0 } else { NEVER };
-                if i > 0 && j > 0 { top = h[i - 1][j - 1] + if a[i - 1] == b[j - 1] { MATCH } else { MISMATCH } }
-                for k in 1..=i { top = top.max(h[i - k][j] + gap(k)) }
-                for k in 1..=j { top = top.max(h[i][j - k] + gap(k)) }
+                if i > 0 && j > 0 {
+                    top = h[i - 1][j - 1] + if a[i - 1] == b[j - 1] { MATCH } else { MISMATCH }
+                }
+                for k in 1..=i {
+                    top = top.max(h[i - k][j] + gap(k))
+                }
+                for k in 1..=j {
+                    top = top.max(h[i][j - k] + gap(k))
+                }
                 h[i][j] = top;
             }
         }
@@ -206,13 +265,21 @@ mod tests {
             let (mut i, mut j, mut total) = (0, 0, 0);
             for (kind, n) in ops {
                 match kind {
-                    Kind::Match => for _ in 0..n {
-                        total += if template[i] == read[j] { MATCH } else { MISMATCH };
-                        i += 1;
-                        j += 1;
-                    },
-                    Kind::Deletion => { i += n; total -= OPEN + EXTEND * n as i32 }
-                    _ => { j += n; total -= OPEN + EXTEND * n as i32 }
+                    Kind::Match => {
+                        for _ in 0..n {
+                            total += if template[i] == read[j] { MATCH } else { MISMATCH };
+                            i += 1;
+                            j += 1;
+                        }
+                    }
+                    Kind::Deletion => {
+                        i += n;
+                        total -= OPEN + EXTEND * n as i32
+                    }
+                    _ => {
+                        j += n;
+                        total -= OPEN + EXTEND * n as i32
+                    }
                 }
             }
             assert_eq!((i, j), (template.len(), read.len()));
@@ -231,7 +298,11 @@ mod tests {
                 path.push(read.len());
                 match rng.below(12) {
                     0 | 1 => {}
-                    2 => for _ in 0..rng.below(if round % 5 == 0 { 90 } else { 4 }) { read.push(b"ACGT"[rng.below(4)]) },
+                    2 => {
+                        for _ in 0..rng.below(if round % 5 == 0 { 90 } else { 4 }) {
+                            read.push(b"ACGT"[rng.below(4)])
+                        }
+                    }
                     3 => read.push(b"ACGT"[rng.below(4)]),
                     _ => read.push(b),
                 }

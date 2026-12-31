@@ -15,7 +15,14 @@ pub struct Screen {
     shown: Option<Instant>,
 }
 
-struct Signs { full: char, empty: char, done: char, now: char, dot: &'static str, times: char }
+struct Signs {
+    full: char,
+    empty: char,
+    done: char,
+    now: char,
+    dot: &'static str,
+    times: char,
+}
 const FANCY: Signs = Signs { full: '█', empty: '░', done: '✓', now: '●', dot: " · ", times: '×' };
 const PLAIN: Signs = Signs { full: '#', empty: '-', done: '+', now: '>', dot: ", ", times: 'x' };
 
@@ -28,33 +35,54 @@ impl Screen {
     pub fn new(quiet: bool) -> Self {
         let var = |name: &str| std::env::var(name).unwrap_or_default();
         let live = std::io::stderr().is_terminal() && var("TERM") != "dumb";
-        let locale = ["LC_ALL", "LC_CTYPE", "LANG"].map(var).into_iter().find(|x| !x.is_empty()).unwrap_or_default().to_lowercase();
+        let locale =
+            ["LC_ALL", "LC_CTYPE", "LANG"].map(var).into_iter().find(|x| !x.is_empty()).unwrap_or_default().to_lowercase();
         let signs = if locale.contains("utf-8") || locale.contains("utf8") { &FANCY } else { &PLAIN };
         Screen { quiet, live: live && !quiet, colour: live && var("NO_COLOR").is_empty(), signs, step: None, shown: None }
     }
 
-    pub fn join(&self, parts: &[String]) -> String { parts.join(self.signs.dot) }
-    pub fn times(&self) -> char { self.signs.times }
+    pub fn join(&self, parts: &[String]) -> String {
+        parts.join(self.signs.dot)
+    }
+    pub fn times(&self) -> char {
+        self.signs.times
+    }
 
     fn paint(&self, style: &str, text: &str) -> String {
-        if self.colour { format!("\x1b[{style}m{text}\x1b[0m") } else { text.into() }
+        if self.colour {
+            format!("\x1b[{style}m{text}\x1b[0m")
+        } else {
+            text.into()
+        }
     }
 
     fn clear(&mut self) {
-        if self.shown.take().is_some() { eprint!("\r\x1b[K") }
+        if self.shown.take().is_some() {
+            eprint!("\r\x1b[K")
+        }
     }
 
     /// Names and values in two columns under an optional headline.
     pub fn table(&mut self, head: &str, rows: &[(&str, String)]) {
-        if self.quiet { return }
+        if self.quiet {
+            return;
+        }
         self.clear();
-        if !head.is_empty() { eprintln!("{}", self.paint(BOLD, head)) }
+        if !head.is_empty() {
+            eprintln!("{}", self.paint(BOLD, head))
+        }
         // Wide enough for `Reference`, so that a header can come in two parts.
         let wide = rows.iter().map(|x| x.0.len()).max().unwrap_or(0).max(9);
-        for (name, value) in rows { eprintln!("  {}   {value}", self.paint(DIM, &format!("{name:wide$}"))) }
+        for (name, value) in rows {
+            eprintln!("  {}   {value}", self.paint(DIM, &format!("{name:wide$}")))
+        }
     }
 
-    pub fn space(&self) { if !self.quiet { eprintln!() } }
+    pub fn space(&self) {
+        if !self.quiet {
+            eprintln!()
+        }
+    }
 
     /// Shown even when quiet.
     pub fn warn(&mut self, text: &str) {
@@ -70,7 +98,9 @@ impl Screen {
         } else if self.shown.is_some_and(|t| t.elapsed() < Duration::from_millis(100)) {
             return;
         }
-        if !self.live { return }
+        if !self.live {
+            return;
+        }
         let begun = self.step.unwrap().1.elapsed();
         let text = line(name, share, left(begun, share), memory::used().map(|x| x[0]), width().saturating_sub(4), self.signs);
         eprint!("\r  {} {text}\x1b[K", self.paint(GREEN, &self.signs.now.to_string()));
@@ -82,13 +112,17 @@ impl Screen {
     pub fn finish(&mut self) {
         let Some((name, _)) = self.step.take() else { return };
         self.clear();
-        if !self.quiet { eprintln!("  {} {name}", self.paint(GREEN, &self.signs.done.to_string())) }
+        if !self.quiet {
+            eprintln!("  {} {name}", self.paint(GREEN, &self.signs.done.to_string()))
+        }
     }
 }
 
 impl Drop for Screen {
     /// An error message must not follow a half line.
-    fn drop(&mut self) { self.clear() }
+    fn drop(&mut self) {
+        self.clear()
+    }
 }
 
 /// Time that is left at the present pace. None until that can be told.
@@ -101,16 +135,29 @@ fn left(begun: Duration, share: f64) -> Option<Duration> {
 fn line(name: &str, share: f64, left: Option<Duration>, memory: Option<usize>, width: usize, signs: &Signs) -> String {
     let share = share.clamp(0.0, 1.0);
     let percent = format!("{:3.0}%", (share * 100.0).floor());
-    let mut end: Vec<String> = left.map(|t| format!("{} left", duration(t))).into_iter().chain(memory.map(memory::show)).collect();
+    let mut end: Vec<String> =
+        left.map(|t| format!("{} left", duration(t))).into_iter().chain(memory.map(memory::show)).collect();
     let mut bar = 24;
     loop {
         let filled = (share * bar as f64) as usize;
         let drawn: String = (0..bar).map(|i| if i < filled { signs.full } else { signs.empty }).collect();
-        let parts: Vec<&str> = [name, &drawn, &percent].into_iter().chain(end.iter().map(|x| &x[..])).filter(|x| !x.is_empty()).collect();
+        let parts: Vec<&str> =
+            [name, &drawn, &percent].into_iter().chain(end.iter().map(|x| &x[..])).filter(|x| !x.is_empty()).collect();
         let text = parts.join("  ");
-        if text.chars().count() <= width { return text }
+        if text.chars().count() <= width {
+            return text;
+        }
         // The bar shrinks first, then memory, the time and the name go.
-        if bar > 8 { bar -= 1 } else if end.pop().is_none() { return if bar > 0 { bar = 0; continue } else { percent.trim().chars().take(width).collect() } }
+        if bar > 8 {
+            bar -= 1
+        } else if end.pop().is_none() {
+            return if bar > 0 {
+                bar = 0;
+                continue;
+            } else {
+                percent.trim().chars().take(width).collect()
+            };
+        }
     }
 }
 
@@ -138,7 +185,9 @@ pub fn bases(n: f64) -> String {
 /// 1,234,567.
 pub fn count(n: u64) -> String {
     let text = n.to_string();
-    text.char_indices().flat_map(|(i, c)| (i > 0 && (text.len() - i) % 3 == 0).then_some(',').into_iter().chain([c])).collect()
+    text.char_indices()
+        .flat_map(|(i, c)| (i > 0 && (text.len() - i).is_multiple_of(3)).then_some(',').into_iter().chain([c]))
+        .collect()
 }
 
 /// Columns of the terminal behind standard error, 80 where it does not tell.
@@ -147,11 +196,20 @@ fn width() -> usize {
     {
         #[repr(C)]
         #[derive(Default)]
-        struct Size { rows: u16, columns: u16, x: u16, y: u16 }
-        extern "C" { fn ioctl(file: i32, request: std::ffi::c_ulong, ...) -> i32; }
+        struct Size {
+            rows: u16,
+            columns: u16,
+            x: u16,
+            y: u16,
+        }
+        extern "C" {
+            fn ioctl(file: i32, request: std::ffi::c_ulong, ...) -> i32;
+        }
         let mut size = Size::default();
         // SAFETY: TIOCGWINSZ fills one winsize, which has this layout.
-        if unsafe { ioctl(2, 0x5413, &mut size) } == 0 && size.columns > 0 { return size.columns as usize }
+        if unsafe { ioctl(2, 0x5413, &mut size) } == 0 && size.columns > 0 {
+            return size.columns as usize;
+        }
     }
     80
 }
@@ -163,7 +221,10 @@ mod tests {
     #[test]
     fn a_line_never_exceeds_the_terminal() {
         let t = Some(Duration::from_secs(4680));
-        assert_eq!(line("Mimicking Illumina reads", 0.571, t, Some(3482 << 20), 100, &FANCY), "Mimicking Illumina reads  █████████████░░░░░░░░░░░   57%  1h 18m left  3.4 GiB");
+        assert_eq!(
+            line("Mimicking Illumina reads", 0.571, t, Some(3482 << 20), 100, &FANCY),
+            "Mimicking Illumina reads  █████████████░░░░░░░░░░░   57%  1h 18m left  3.4 GiB"
+        );
         assert_eq!(line("Mimicking", 0.5, None, None, 25, &PLAIN), "Mimicking  ####----   50%");
         for width in 0..120 {
             for (left, memory) in [(t, Some(1 << 30)), (None, None)] {
@@ -185,6 +246,9 @@ mod tests {
     fn units_suit_the_size() {
         assert_eq!([812.0, 48_500.0, 4_600_000.0, 3_088_000_000.0].map(bases), ["812 bp", "48.5 kb", "4.60 Mb", "3.09 Gb"]);
         assert_eq!([0, 999, 1000, 1234567].map(count), ["0", "999", "1,000", "1,234,567"]);
-        assert_eq!([400, 38_000, 250_000, 4_680_000].map(|x| duration(Duration::from_millis(x))), ["0.4s", "38s", "4m 10s", "1h 18m"]);
+        assert_eq!(
+            [400, 38_000, 250_000, 4_680_000].map(|x| duration(Duration::from_millis(x))),
+            ["0.4s", "38s", "4m 10s", "1h 18m"]
+        );
     }
 }

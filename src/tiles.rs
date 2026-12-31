@@ -29,29 +29,52 @@ pub struct Tiles<T> {
 impl<T: Tile> Tiles<T> {
     /// `sorted` promises reads in the order of their starts, `room` limits the memory.
     pub fn new(reference: &[Contig], sorted: bool, room: usize) -> Self {
-        Tiles { contigs: reference.iter().map(|_| Vec::new()).collect(), next: vec![0; reference.len()], sorted, last: None, spent: 0, room }
+        Tiles {
+            contigs: reference.iter().map(|_| Vec::new()).collect(),
+            next: vec![0; reference.len()],
+            sorted,
+            last: None,
+            spent: 0,
+            room,
+        }
     }
 
     /// Announces the next read. Tiles that lie before it are complete and go to `judge` in order, with their contig and number.
     /// Tiles that no read touched are None.
-    pub fn arrive(&mut self, reference: &[Contig], contig: usize, start: usize, judge: &mut impl FnMut(usize, usize, Option<&T>)) -> Result<()> {
+    pub fn arrive(
+        &mut self,
+        reference: &[Contig],
+        contig: usize,
+        start: usize,
+        judge: &mut impl FnMut(usize, usize, Option<&T>),
+    ) -> Result<()> {
         if self.contigs[contig].is_empty() {
             self.contigs[contig].resize_with(reference[contig].seq.len() / TILE + 1, || None);
         }
         if self.sorted {
             if let Some((c, s)) = self.last {
                 if c == contig && start < s || c != contig && self.next[contig] > 0 {
-                    return Err(Problem::new("The BAM is not sorted, although its header says so").advice("Sort it with: samtools sort -o sorted.bam reads.bam").into());
+                    return Err(Problem::new("The BAM is not sorted, although its header says so")
+                        .advice("Sort it with: samtools sort -o sorted.bam reads.bam")
+                        .into());
                 }
-                if c != contig { self.close(c, usize::MAX, judge) }
+                if c != contig {
+                    self.close(c, usize::MAX, judge)
+                }
             }
             self.close(contig, start / TILE, judge);
             // A contig that was left is complete, also when its reads end in the first tile.
             self.last = Some((contig, start));
         }
         if self.spent > self.room {
-            return Err(Problem::new("Not enough memory to count bases").fact("Available", memory::show(self.room))
-                .advice(if self.sorted { "Use fewer reads or a smaller region." } else { "Sort the BAM by coordinate, which needs far less, or use a smaller region." }).into());
+            return Err(Problem::new("Not enough memory to count bases")
+                .fact("Available", memory::show(self.room))
+                .advice(if self.sorted {
+                    "Use fewer reads or a smaller region."
+                } else {
+                    "Sort the BAM by coordinate, which needs far less, or use a smaller region."
+                })
+                .into());
         }
         Ok(())
     }
@@ -80,7 +103,9 @@ impl<T: Tile> Tiles<T> {
 
     /// Judges what is left.
     pub fn finish(mut self, judge: &mut impl FnMut(usize, usize, Option<&T>)) {
-        for c in 0..self.contigs.len() { self.close(c, usize::MAX, judge) }
+        for c in 0..self.contigs.len() {
+            self.close(c, usize::MAX, judge)
+        }
     }
 }
 
@@ -88,11 +113,15 @@ impl<T: Tile> Tiles<T> {
 pub struct Marks(Vec<Vec<u64>>);
 
 impl Marks {
-    pub fn new(reference: &[Contig]) -> Self { Marks(reference.iter().map(|_| Vec::new()).collect()) }
+    pub fn new(reference: &[Contig]) -> Self {
+        Marks(reference.iter().map(|_| Vec::new()).collect())
+    }
 
     pub fn set(&mut self, reference: &[Contig], contig: usize, place: usize) {
         let row = &mut self.0[contig];
-        if row.is_empty() { row.resize(reference[contig].seq.len() / 64 + 1, 0) }
+        if row.is_empty() {
+            row.resize(reference[contig].seq.len() / 64 + 1, 0)
+        }
         row[place / 64] |= 1 << (place % 64);
     }
 
@@ -110,8 +139,12 @@ mod tests {
     /// Depth of every base.
     struct Depth(Vec<u32>);
     impl Tile for Depth {
-        fn new() -> Self { Depth(vec![0; TILE]) }
-        fn bytes(&self) -> usize { 4 * TILE }
+        fn new() -> Self {
+            Depth(vec![0; TILE])
+        }
+        fn bytes(&self) -> usize {
+            4 * TILE
+        }
     }
 
     fn contigs(sizes: &[usize]) -> Vec<Contig> {
@@ -121,13 +154,21 @@ mod tests {
     /// Depth by contig and base through tiles, and the most memory used.
     fn depth(reference: &[Contig], reads: &[(usize, usize, usize)], sorted: bool) -> Result<(Vec<Vec<u32>>, usize)> {
         let mut out: Vec<Vec<u32>> = reference.iter().map(|c| vec![0; c.seq.len()]).collect();
-        let mut judge = |c: usize, i: usize, t: Option<&Depth>| if let Some(t) = t {
-            for (j, &x) in t.0.iter().enumerate() { if let Some(o) = out[c].get_mut(i * TILE + j) { *o += x } }
+        let mut judge = |c: usize, i: usize, t: Option<&Depth>| {
+            if let Some(t) = t {
+                for (j, &x) in t.0.iter().enumerate() {
+                    if let Some(o) = out[c].get_mut(i * TILE + j) {
+                        *o += x
+                    }
+                }
+            }
         };
         let (mut tiles, mut most) = (Tiles::<Depth>::new(reference, sorted, usize::MAX), 0);
         for &(c, a, b) in reads {
             tiles.arrive(reference, c, a, &mut judge)?;
-            for p in a..b { tiles.at(c, p).0[p % TILE] += 1 }
+            for p in a..b {
+                tiles.at(c, p).0[p % TILE] += 1
+            }
             most = most.max(tiles.spent);
         }
         tiles.finish(&mut judge);
@@ -138,14 +179,18 @@ mod tests {
     fn sorted_reads_give_the_same_counts_in_little_memory() {
         let reference = contigs(&[700_000, 50_000, TILE, 900_000]);
         let mut rng = Rng::new(2, 0);
-        let mut reads: Vec<(usize, usize, usize)> = (0..4000).map(|_| {
-            let c = rng.below(4);
-            let n = reference[c].seq.len();
-            let a = rng.below(n);
-            (c, a, (a + 1 + rng.below(3000)).min(n))
-        }).collect();
+        let mut reads: Vec<(usize, usize, usize)> = (0..4000)
+            .map(|_| {
+                let c = rng.below(4);
+                let n = reference[c].seq.len();
+                let a = rng.below(n);
+                (c, a, (a + 1 + rng.below(3000)).min(n))
+            })
+            .collect();
         let mut plain: Vec<Vec<u32>> = reference.iter().map(|c| vec![0; c.seq.len()]).collect();
-        for &(c, a, b) in &reads { plain[c][a..b].iter_mut().for_each(|x| *x += 1) }
+        for &(c, a, b) in &reads {
+            plain[c][a..b].iter_mut().for_each(|x| *x += 1)
+        }
         let (any, all) = depth(&reference, &reads, false).unwrap();
         // Contigs may come in another order than in the FASTA.
         reads.sort_by_key(|x| ([2, 0, 3, 1][x.0], x.1));
@@ -163,7 +208,9 @@ mod tests {
         let mut tiles = Tiles::<Depth>::new(&reference, false, 3 * 4 * TILE);
         let mut seen = 0;
         let error = loop {
-            if let Err(e) = tiles.arrive(&reference, 0, seen * TILE, &mut |_, _, _| {}) { break e.to_string() }
+            if let Err(e) = tiles.arrive(&reference, 0, seen * TILE, &mut |_, _, _| {}) {
+                break e.to_string();
+            }
             tiles.at(0, seen * TILE);
             seen += 1;
         };
@@ -174,7 +221,9 @@ mod tests {
     fn marks_are_kept_by_place() {
         let reference = contigs(&[130, 10]);
         let mut m = Marks::new(&reference);
-        for p in [0, 63, 64, 129] { m.set(&reference, 0, p) }
+        for p in [0, 63, 64, 129] {
+            m.set(&reference, 0, p)
+        }
         assert_eq!((0..200).filter(|&p| m.get(0, p)).collect::<Vec<_>>(), [0, 63, 64, 129]);
         assert!(!m.get(1, 0));
     }
