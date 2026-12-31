@@ -62,7 +62,7 @@ pub struct Transcripts {
 impl Transcripts {
     /// Reads the sequences of the transcripts themselves.
     pub fn listed(path: &Path, expression: &Path) -> Result<Self> {
-        let contigs = fasta::named(path, "transcriptome")?;
+        let mut contigs = fasta::named(path, "transcriptome")?;
         let mut names = HashMap::new();
         for (i, c) in contigs.iter().enumerate() {
             names.insert(c.name.clone(), i);
@@ -73,6 +73,9 @@ impl Transcripts {
         }
         let tpm = abundance(expression, &names, contigs.len(), path)?;
         let lengths = contigs.iter().map(|c| c.seq.len()).collect();
+        for (c, _) in contigs.iter_mut().zip(&tpm).filter(|x| *x.1 == 0.0) {
+            *c = Contig::new(std::mem::take(&mut c.name), Vec::new())
+        }
         Ok(Transcripts { contigs, lengths, tpm, genes: Vec::new(), origins: Vec::new() })
     }
 
@@ -256,8 +259,8 @@ fn abundance(path: &Path, names: &HashMap<String, usize>, n: usize, transcripts:
 pub const PARTS: usize = 20;
 /// Transcripts up to these lengths behave alike, and all longer ones.
 pub const SIZES: [usize; 4] = [1000, 2000, 4000, 8000];
-/// Neither letters and GC nor lumps make a fragment this many times as frequent as the usual one.
-const TOP: f64 = 8.0;
+/// No fragment is this many times as frequent as the usual one, first for its letters and GC and then for its lumps.
+const TOP: [f64; 2] = [24.0, 8.0];
 /// Stretches that share a lump are about this long, first around the ends of fragments and then around their middle.
 const LUMPS: [usize; 2] = [50, 800];
 /// Letters that give a stretch its lump.
@@ -381,7 +384,7 @@ impl<'a> Rna<'a> {
             let weight = cuts::weight(&l.ends[0], seq, start, true)
                 * cuts::weight(&l.ends[1], seq, start + size, false)
                 * l.gc[gc_percent(&seq[start..start + size]).unwrap_or(50)] as f64;
-            if rng.unit() * TOP >= weight {
+            if rng.unit() * TOP[0] >= weight {
                 continue;
             }
             // Slower, so it is asked last.
@@ -389,7 +392,7 @@ impl<'a> Rna<'a> {
             let lumps = ends * (lump(seq, start, LUMPS[0], 1) + lump(seq, start + size, LUMPS[0], 2)) - ends * ends
                 + along * lump(seq, start + size / 2, LUMPS[1], 3)
                 - along * along / 2.0;
-            if rng.unit() * TOP < lumps.exp() {
+            if rng.unit() * TOP[1] < lumps.exp() {
                 break;
             }
         }
