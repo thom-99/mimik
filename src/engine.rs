@@ -19,6 +19,9 @@ pub struct Totals {
     pub threads: usize,
     /// Lengths of long reads.
     pub lengths: Vec<u32>,
+    /// Transcripts that the fragments of a block came from, and how many each gave in all.
+    pub sources: Vec<u32>,
+    pub counts: Vec<u64>,
     pub reads: u64,
     /// Read bases that stand on a reference base, right or wrong. Adapters, inserted bases and ragged ends do not.
     pub genomic: u64,
@@ -43,6 +46,12 @@ impl Totals {
         self.identity += o.identity;
         self.scored += o.scored;
         self.lengths.extend_from_slice(&o.lengths);
+        for &i in &o.sources {
+            if self.counts.len() <= i as usize {
+                self.counts.resize(i as usize + 1, 0)
+            }
+            self.counts[i as usize] += 1
+        }
     }
     /// Half of all bases lie in reads of this length or more.
     pub fn n50(&mut self) -> u32 {
@@ -65,7 +74,7 @@ impl Totals {
 /// A stretch of known bases, long enough to be read.
 pub struct Place<'a> {
     pub hap: usize,
-    /// Number that stands for the contig name.
+    /// Number that stands for the contig name, or the number of the transcript.
     pub key: u64,
     pub contig: &'a Contig,
     /// Where it starts in the contig, and its length.
@@ -138,6 +147,28 @@ impl<'a> Genome<'a> {
         }
         let n = haplotypes.len() as f64;
         Ok(Genome { places, ends, size: size as f64 / n, share: sum as f64 / n, shortest, left_out })
+    }
+
+    /// Transcripts, drawn in proportion to what `weigh` gives for their number and length.
+    pub fn weighted(contigs: &'a [Contig], weigh: impl Fn(usize, usize) -> f64) -> Self {
+        let all = |f: &mut dyn FnMut(usize, &'a Contig, std::ops::Range<usize>, f64)| {
+            for (i, contig) in contigs.iter().enumerate() {
+                contig.known.iter().for_each(|r| f(i, contig, r.clone(), weigh(i, r.len())))
+            }
+        };
+        let mut sum = 0.0;
+        all(&mut |_, _, _, w| sum += w);
+        let (mut places, mut ends, mut end, mut size) = (Vec::new(), Vec::new(), 0, 0);
+        all(&mut |i, contig, r, w| {
+            let share = (w / sum * (1u64 << 52) as f64) as usize;
+            if share > 0 {
+                end += share;
+                size += r.len();
+                places.push(Place { hap: 1, key: i as u64, contig, start: r.start, len: r.len() });
+                ends.push(end)
+            }
+        });
+        Genome { places, ends, size: size as f64, share: size as f64, shortest: 0, left_out: (0, 0) }
     }
 
     /// Share of all known bases that cannot be read.
@@ -293,7 +324,7 @@ fn size(b: &Block) -> usize {
         + b.as_ref().map_or(0, |(text, t)| {
             text.capacity() * size_of::<Vec<u8>>()
                 + text.iter().map(Vec::capacity).sum::<usize>()
-                + t.lengths.capacity() * size_of::<u32>()
+                + (t.lengths.capacity() + t.sources.capacity()) * size_of::<u32>()
         })
 }
 

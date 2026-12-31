@@ -5,17 +5,19 @@ mod output;
 mod screen;
 
 use clap::Parser;
-use cli::{Cli, Command, Common, Dna, Ends, Train};
+use cli::{Cli, Command, Common, Dna, Ends, Rna, Train};
 use mimik::character::FEWEST;
 use mimik::engine::{self, Out, Totals};
+use mimik::illumina::simulate::Source;
 use mimik::model::{Model, Profile};
 use mimik::problem::Problem;
+use mimik::rna::{Library, Strand, Transcripts};
 use mimik::{bam, fasta, illumina, long, memory, Effort, Result};
 use output::{publish, Pending};
 use screen::{bases, count, duration, Screen};
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// Ends with 0 when all went well, 2 when the command itself is wrong (from clap) and 1 for any other failure.
@@ -31,6 +33,7 @@ fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Command::Train(a) => train(a),
         Command::Dna(a) => dna(a),
+        Command::Rna(a) => rna(a),
         Command::Models { info } => {
             let text = match info {
                 Some(which) => catalog::info(&which)?,
@@ -153,75 +156,168 @@ fn train(a: Train) -> Result<()> {
     Ok(())
 }
 
-fn dna(a: Dna) -> Result<()> {
-    let Dna { reference, model, coverage, output, seed, vary_run, ends, read_length, copies, common } = a;
-    let (path, common) = (&catalog::find(&model)?, &common);
-    let clock = Instant::now();
-    let mut screen = Screen::new(common.quiet);
-    let mut inputs: Vec<&Path> = reference.iter().map(|p| p.as_path()).collect();
-    inputs.push(path);
-    let mut model = Model::load(path)?;
-    let seed = seed.unwrap_or_else(|| {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() as u64)
-    });
-    if vary_run {
-        model.vary(seed).map_err(|e| Problem::new("This model cannot vary the run").fact("Model", file_name(path)).cause(e)
-            .fact("Runs known", model.runs.len()).fact("Needed", FEWEST).advice("Leave out --vary-run to get the average run, or use another model. `mimik models --info MODEL` tells which can."))?;
-    }
-    if let Some(share) = copies {
-        let Profile::Illumina(m) = &mut model.profile else {
-            return Err(Problem::new("--copies does not apply to long reads")
-                .fact("Model", file_name(path))
-                .advice("Omit it.")
-                .into());
-        };
-        m.copies = share;
-    }
-    let (platform, layout, length) = match &model.profile {
-        Profile::Illumina(m) => {
-            let n = read_length.unwrap_or(m.lengths[0]);
-            if n == 0 || n > m.lengths[0] {
-                return Err(Problem::new("Unsupported read length")
-                    .fact("Requested", format!("{n} bp"))
-                    .fact("Model", file_name(path))
-                    .fact("Supported", format!("1 to {} bp", m.lengths[0]))
-                    .advice("Choose a shorter length, omit --read-length for the longest, or use a model of longer reads.")
+/// A model that is ready to write reads, as the options of `dna` and `rna` ask.
+struct Machine {
+    path: PathBuf,
+    model: Model,
+    seed: u64,
+    vary_run: bool,
+    platform: &'static str,
+    layout: Vec<String>,
+    /// Cycles of an Illumina read, and whether both ends of a fragment are read.
+    length: usize,
+    paired: bool,
+}
+
+struct Wishes {
+    model: PathBuf,
+    seed: Option<u64>,
+    vary_run: bool,
+    ends: Option<Ends>,
+    read_length: Option<usize>,
+    copies: Option<f32>,
+}
+
+impl Machine {
+    fn new(w: Wishes, screen: &Screen) -> Result<Self> {
+        let Wishes { model, seed, vary_run, ends, read_length, copies } = w;
+        let path = catalog::find(&model)?;
+        let mut model = Model::load(&path)?;
+        let seed = seed.unwrap_or_else(|| {
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() as u64)
+        });
+        if vary_run {
+            model.vary(seed).map_err(|e| Problem::new("This model cannot vary the run").fact("Model", file_name(&path)).cause(e)
+                .fact("Runs known", model.runs.len()).fact("Needed", FEWEST).advice("Leave out --vary-run to get the average run, or use another model. `mimik models --info MODEL` tells which can."))?;
+        }
+        if let Some(share) = copies {
+            let Profile::Illumina(m) = &mut model.profile else {
+                return Err(Problem::new("--copies does not apply to long reads")
+                    .fact("Model", file_name(&path))
+                    .advice("Omit it.")
+                    .into());
+            };
+            m.copies = share;
+        }
+        let (platform, layout, length) = match &model.profile {
+            Profile::Illumina(m) => {
+                let n = read_length.unwrap_or(m.lengths[0]);
+                if n == 0 || n > m.lengths[0] {
+                    return Err(Problem::new("Unsupported read length")
+                        .fact("Requested", format!("{n} bp"))
+                        .fact("Model", file_name(&path))
+                        .fact("Supported", format!("1 to {} bp", m.lengths[0]))
+                        .advice("Choose a shorter length, omit --read-length for the longest, or use a model of longer reads.")
+                        .into());
+                }
+                let layout = match ends {
+                    Some(Ends::Single) => vec!["single-end".into(), format!("{n} bp")],
+                    _ => vec!["paired-end".into(), format!("2 {} {n} bp", screen.times())],
+                };
+                ("Illumina", layout, n)
+            }
+            Profile::Pacbio(_) | Profile::Nanopore(_) if ends.is_some() => {
+                return Err(Problem::new("--ends does not apply to long reads")
+                    .fact("Model", file_name(&path))
+                    .advice("Omit it. Long reads always come in one file.")
                     .into());
             }
-            let layout = match ends {
-                Some(Ends::Single) => vec!["single-end".into(), format!("{n} bp")],
-                _ => vec!["paired-end".into(), format!("2 {} {n} bp", screen.times())],
-            };
-            ("Illumina", layout, n)
+            Profile::Pacbio(_) | Profile::Nanopore(_) if read_length.is_some() => {
+                return Err(Problem::new("--read-length does not apply to long reads")
+                    .fact("Model", file_name(&path))
+                    .advice("Omit it. The lengths of long reads come from the model.")
+                    .into());
+            }
+            Profile::Pacbio(m) => ("PacBio", vec!["HiFi".into(), format!("N50 {}", bases(m.read_lengths()[2]))], 0),
+            Profile::Nanopore(m) => ("nanopore", vec!["long reads".into(), format!("N50 {}", bases(m.read_lengths()[2]))], 0),
+        };
+        let paired = length > 0 && ends != Some(Ends::Single);
+        Ok(Machine { path, model, seed, vary_run, platform, layout, length, paired })
+    }
+
+    /// Names of the files that will hold the reads.
+    fn files(&self, output: &str) -> Vec<String> {
+        if self.paired {
+            vec![format!("{output}_R1.fastq.gz"), format!("{output}_R2.fastq.gz")]
+        } else {
+            vec![format!("{output}.fastq.gz")]
         }
-        Profile::Pacbio(_) | Profile::Nanopore(_) if ends.is_some() => {
-            return Err(Problem::new("--ends does not apply to long reads")
-                .fact("Model", file_name(path))
-                .advice("Omit it. Long reads always come in one file.")
-                .into());
+    }
+
+    fn show(&self, screen: &mut Screen) {
+        let name = screen.like(self.platform, &catalog::title(&self.model, &self.path));
+        screen.table(TITLE, &[("Model", screen.join(&[vec![name], self.layout.clone()].concat()))])
+    }
+
+    /// Rows about the run that both commands show.
+    fn rows(&self) -> Vec<(&'static str, String)> {
+        let mut rows = vec![("Threads", rayon::current_num_threads().to_string()), ("Seed", self.seed.to_string())];
+        if self.vary_run {
+            rows.push(("Run", "one of its own, drawn with the seed".into()))
         }
-        Profile::Pacbio(_) | Profile::Nanopore(_) if read_length.is_some() => {
-            return Err(Problem::new("--read-length does not apply to long reads")
-                .fact("Model", file_name(path))
-                .advice("Omit it. The lengths of long reads come from the model.")
-                .into());
+        if let Profile::Illumina(m) = &self.model.profile {
+            if m.copies > 0.0 {
+                rows.push(("Copies", format!("{:.1}% of the reads are duplicates", 100.0 * m.copies)))
+            }
         }
-        Profile::Pacbio(m) => ("PacBio", vec!["HiFi".into(), format!("N50 {}", bases(m.read_lengths()[2]))], 0),
-        Profile::Nanopore(m) => ("nanopore", vec!["long reads".into(), format!("N50 {}", bases(m.read_lengths()[2]))], 0),
-    };
-    let paired = length > 0 && ends != Some(Ends::Single);
-    let names = if paired {
-        vec![format!("{output}_R1.fastq.gz"), format!("{output}_R2.fastq.gz")]
-    } else {
-        vec![format!("{output}.fastq.gz")]
-    };
+        rows
+    }
+
+    /// Writes the reads that `run` makes, with progress on the screen.
+    fn write(
+        &self,
+        screen: &mut Screen,
+        files: &[Pending],
+        run: impl FnOnce(&mut [Out], &mut dyn FnMut(f64)) -> Result<Totals>,
+    ) -> Result<Totals> {
+        screen.space();
+        let mut out = files
+            .iter()
+            .map(|p| Ok(Box::new(BufWriter::new(File::create(&p.temp).map_err(engine::unwritten)?)) as Out))
+            .collect::<Result<Vec<_>>>()?;
+        let step = match self.platform {
+            "Illumina" => "Mimicking Illumina reads",
+            "PacBio" => "Mimicking PacBio reads",
+            _ => "Mimicking nanopore reads",
+        };
+        screen.progress(step, 0.0);
+        let totals = run(&mut out, &mut |share| screen.progress(step, share))?;
+        for o in &mut out {
+            o.flush().map_err(engine::unwritten)?
+        }
+        Ok(totals)
+    }
+
+    /// Rows about the reads that were written, `more` of them between their number and their identity.
+    fn summary(&self, totals: &Totals, more: Vec<(&'static str, String)>, clock: Instant) -> Vec<(&'static str, String)> {
+        let mut rows = vec![("Total reads", count(totals.reads))];
+        if self.paired {
+            rows.insert(0, ("Read pairs", count(totals.reads / 2)))
+        }
+        rows.extend(more);
+        rows.push(("Mean identity", format!("{:.2}%", 100.0 * totals.mean_identity())));
+        if totals.threads < rayon::current_num_threads() {
+            rows.push(("Threads", format!("{}, as memory allowed no more", totals.threads)))
+        }
+        rows.extend(spent(clock));
+        rows
+    }
+}
+
+fn dna(a: Dna) -> Result<()> {
+    let Dna { reference, model, coverage, output, seed, vary_run, ends, read_length, copies, common } = a;
+    let clock = Instant::now();
+    let mut screen = Screen::new(common.quiet);
+    let machine = Machine::new(Wishes { model, seed, vary_run, ends, read_length, copies }, &screen)?;
+    let inputs: Vec<&Path> = reference.iter().chain([&machine.path]).map(|p| p.as_path()).collect();
+    let names = machine.files(&output);
     let pending = names.iter().map(|n| Pending::new(n.into(), &inputs, common.overwrite)).collect::<Result<Vec<_>>>()?;
-    limits(common)?;
+    limits(&common)?;
     memory::references(&reference)?;
-    screen
-        .table(TITLE, &[("Model", screen.join(&[vec![screen.like(platform, &catalog::title(&model, path))], layout].concat()))]);
+    machine.show(&mut screen);
     let haplotypes = reference.iter().map(|p| fasta::read(p)).collect::<Result<Vec<_>>>()?;
-    let genome = &match &model.profile {
+    let (length, seed) = (machine.length, machine.seed);
+    let genome = &match &machine.model.profile {
         Profile::Illumina(m) => {
             let x = illumina::simulate::yields(&m.insert, length);
             engine::Genome::new(&haplotypes, length, |n| x[n.min(x.len() - 1)])
@@ -240,50 +336,28 @@ fn dna(a: Dna) -> Result<()> {
             format!("{} sequences, {} ({:.1}%)", count(contigs as u64), bases(lost as f64), 100.0 * genome.missing()),
         ))
     }
-    rows.extend([
-        ("Coverage", format!("{coverage}{}", screen.times())),
-        ("Threads", rayon::current_num_threads().to_string()),
-        ("Seed", seed.to_string()),
-    ]);
-    if vary_run {
-        rows.push(("Run", "one of its own, drawn with the seed".into()))
-    }
-    if let Profile::Illumina(m) = &model.profile {
-        if m.copies > 0.0 {
-            rows.push(("Copies", format!("{:.1}% of the reads are duplicates", 100.0 * m.copies)))
-        }
-    }
+    rows.push(("Coverage", format!("{coverage}{}", screen.times())));
+    rows.extend(machine.rows());
     rows.push(("Output", names.join(", ")));
     screen.table("", &rows);
     if genome.missing() >= 0.01 {
         screen.warn(&format!("{:.1}% of the known bases yield no reads ({} sequences are left out). They lie in stretches shorter than {} bases, and count for neither depth nor reads.",
             100.0 * genome.missing(), count(contigs as u64), genome.shortest));
     }
-    screen.space();
-    let mut out = pending
-        .iter()
-        .map(|p| Ok(Box::new(BufWriter::new(File::create(&p.temp).map_err(engine::unwritten)?)) as Out))
-        .collect::<Result<Vec<_>>>()?;
-    let step = match platform {
-        "Illumina" => "Mimicking Illumina reads",
-        "PacBio" => "Mimicking PacBio reads",
-        _ => "Mimicking nanopore reads",
-    };
-    screen.progress(step, 0.0);
-    let progress = |share: f64| screen.progress(step, share);
-    let mut totals: Totals = match &model.profile {
+    let mut totals = machine.write(&mut screen, &pending, |out, progress| match &machine.model.profile {
         Profile::Illumina(model) => {
-            let ends = if paired { 2 } else { 1 };
-            illumina::simulate::run(&illumina::simulate::Job { model, genome, coverage, length, ends, seed }, &mut out, progress)?
+            let ends = if machine.paired { 2 } else { 1 };
+            let fragments = illumina::simulate::fragments(model, genome, coverage, length, ends);
+            illumina::simulate::run(
+                &illumina::simulate::Job { model, source: Source::Dna(genome), fragments, length, ends, seed },
+                out,
+                progress,
+            )
         }
         Profile::Pacbio(model) | Profile::Nanopore(model) => {
-            long::run(&long::Job { model, genome, coverage, seed }, &mut out, progress)?
+            long::run(&long::Job { model, genome, coverage, seed }, out, progress)
         }
-    };
-    for o in &mut out {
-        o.flush().map_err(engine::unwritten)?
-    }
-    drop(out);
+    })?;
     publish(pending)?;
     screen.finish();
     screen.space();
@@ -291,21 +365,101 @@ fn dna(a: Dna) -> Result<()> {
     if (depth / coverage - 1.0).abs() > 0.05 {
         screen.warn(&format!("The reads give {depth:.2}{0} instead of {coverage}{0}. The reference is so small that one read more or less changes a lot.", screen.times()));
     }
-    let mut rows = vec![("Total reads", count(totals.reads))];
-    if paired {
-        rows.insert(0, ("Read pairs", count(totals.reads / 2)))
-    }
+    let mut more = vec![("Coverage", format!("{depth:.2}{}", screen.times()))];
     if length == 0 {
-        rows.push(("Read N50", bases(totals.n50() as f64)))
+        more.insert(0, ("Read N50", bases(totals.n50() as f64)))
     }
-    rows.extend([
-        ("Coverage", format!("{depth:.2}{}", screen.times())),
-        ("Mean identity", format!("{:.2}%", 100.0 * totals.mean_identity())),
-    ]);
-    if totals.threads < rayon::current_num_threads() {
-        rows.push(("Threads", format!("{}, as memory allowed no more", totals.threads)))
+    screen.table("", &machine.summary(&totals, more, clock));
+    Ok(())
+}
+
+fn rna(a: Rna) -> Result<()> {
+    let Rna {
+        transcriptome,
+        reference,
+        annotation,
+        expression,
+        model,
+        reads,
+        output,
+        strand,
+        seed,
+        vary_run,
+        ends,
+        read_length,
+        copies,
+        common,
+    } = a;
+    let clock = Instant::now();
+    let mut screen = Screen::new(common.quiet);
+    let machine = Machine::new(Wishes { model, seed, vary_run, ends, read_length, copies }, &screen)?;
+    let Profile::Illumina(model) = &machine.model.profile else {
+        return Err(Problem::new("This model cannot write RNA reads")
+            .fact("Model", file_name(&machine.path))
+            .cause("RNA reads are made for Illumina machines only")
+            .advice("Choose an Illumina model. `mimik models` lists them.")
+            .into());
+    };
+    let sources: Vec<PathBuf> = [transcriptome.clone(), reference.clone(), annotation.clone()].into_iter().flatten().collect();
+    let inputs: Vec<&Path> = sources.iter().chain([&expression, &machine.path]).map(|p| p.as_path()).collect();
+    let mut names = machine.files(&output);
+    names.push(format!("{output}.counts.tsv"));
+    let mut pending = names.iter().map(|n| Pending::new(n.into(), &inputs, common.overwrite)).collect::<Result<Vec<_>>>()?;
+    limits(&common)?;
+    memory::references(&sources)?;
+    machine.show(&mut screen);
+    let transcripts = match (&transcriptome, &reference, &annotation) {
+        (Some(path), ..) => Transcripts::listed(path, &expression)?,
+        (_, Some(genome), Some(genes)) => Transcripts::annotated(genome, genes, &expression)?,
+        _ => unreachable!("the command line asks for one of both"),
+    };
+    let library = Library::new(vary_run.then_some(machine.seed));
+    let way = match strand {
+        cli::Strand::Forward => (Strand::Forward, "forward"),
+        cli::Strand::Reverse => (Strand::Reverse, "reverse"),
+        cli::Strand::Unstranded => (Strand::Unstranded, "unstranded"),
+    };
+    let source = mimik::rna::Rna::new(&transcripts, library, way.0)?;
+    let files = sources.iter().map(|p| file_name(p)).collect::<Vec<_>>().join(", ");
+    let mut rows = vec![
+        ("Transcripts", screen.join(&[files, count(transcripts.lengths.len() as u64)])),
+        (
+            "Expression",
+            screen.join(&[file_name(&expression), format!("{} transcripts above 0", count(transcripts.expressed() as u64))]),
+        ),
+    ];
+    let (short, share) = source.left_out();
+    if short > 0 {
+        rows.push((
+            "Left out",
+            format!("{} transcripts shorter than any fragment ({:.1}% of the TPM)", count(short as u64), 100.0 * share),
+        ))
     }
-    rows.extend(spent(clock));
+    rows.extend([("Reads", format!("{}{}", count(reads), if machine.paired { " pairs" } else { "" })), ("Strand", way.1.into())]);
+    rows.extend(machine.rows());
+    rows.push(("Output", names.join(", ")));
     screen.table("", &rows);
+    if share >= 0.01 {
+        screen.warn(&format!("{:.1}% of the expressed molecules yield no reads, as their transcripts are shorter than any fragment of a usual library.", 100.0 * share))
+    }
+    let (length, seed, ends) = (machine.length, machine.seed, if machine.paired { 2 } else { 1 });
+    let table = pending.pop().expect("the table of counts");
+    let totals = machine.write(&mut screen, &pending, |out, progress| {
+        illumina::simulate::run(
+            &illumina::simulate::Job { model, source: Source::Rna(&source), fragments: reads, length, ends, seed },
+            out,
+            progress,
+        )
+    })?;
+    File::create(&table.temp)
+        .map(BufWriter::new)
+        .and_then(|mut f| transcripts.counts(&totals.counts, &mut f).and_then(|_| f.flush()))
+        .map_err(engine::unwritten)?;
+    pending.push(table);
+    publish(pending)?;
+    screen.finish();
+    screen.space();
+    let seen = totals.counts.iter().filter(|&&n| n > 0).count();
+    screen.table("", &machine.summary(&totals, vec![("Transcripts", format!("{} with reads", count(seen as u64)))], clock));
     Ok(())
 }

@@ -81,12 +81,17 @@ impl Cuts {
     }
 }
 
-/// Chance that a molecule cut here is kept. Letters beyond the end of a sequence count as usual ones.
+/// How much more often than usual a molecule is cut here. Letters beyond the end of a sequence count as usual ones.
+pub fn weight(weights: &[f32], seq: &[u8], at: usize, plus: bool) -> f64 {
+    (0..AROUND).map(|i| letter(seq, at, plus, i).map_or(1.0, |b| weights[4 * i + b] as f64)).product()
+}
+
+/// Chance that a molecule cut here is kept.
 pub fn keep(weights: &[f32], seq: &[u8], at: usize, plus: bool) -> f64 {
     if weights.is_empty() {
         return 1.0;
     }
-    (0..AROUND).map(|i| letter(seq, at, plus, i).map_or(1.0, |b| weights[4 * i + b] as f64)).product::<f64>() / TOP
+    weight(weights, seq, at, plus) / TOP
 }
 
 pub fn check(weights: &[f32]) -> bool {

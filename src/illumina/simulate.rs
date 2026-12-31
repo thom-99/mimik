@@ -7,6 +7,7 @@ use crate::memory;
 use crate::net::{draw, wide, State, PAD, PARTS, WIDTH};
 use crate::problem::Problem;
 use crate::repeat;
+use crate::rna::Rna;
 use crate::rng::{Alias, Rng};
 use crate::site::{self, Agreement, Factors};
 use crate::uneven;
@@ -146,13 +147,20 @@ fn threshold(p: &[f32]) -> Vec<u32> {
 
 pub struct Job<'a> {
     pub model: &'a Illumina,
-    pub genome: &'a Genome<'a>,
-    pub coverage: f64,
+    pub source: Source<'a>,
+    /// Pairs, or single reads.
+    pub fragments: u64,
     /// Cycles per mate, at most as many as the model learned.
     pub length: usize,
     /// Ends of a fragment that are read: two for pairs, or only the first.
     pub ends: usize,
     pub seed: u64,
+}
+
+/// What fragments are taken from.
+pub enum Source<'a> {
+    Dna(&'a Genome<'a>),
+    Rna(&'a Rna<'a>),
 }
 
 /// Genomic bases that a mate of `length` cycles shows on average, by the length of the stretch that fragments come from.
@@ -177,15 +185,16 @@ pub fn yields(insert: &[f32], length: usize) -> Vec<f64> {
         .collect()
 }
 
-/// Fragments that give this depth, where each of their `ends` shows `bases` genomic bases on average.
-fn fragments(size: f64, coverage: f64, ends: usize, bases: f64) -> u64 {
-    (coverage * size / (ends as f64 * bases)).round().max(1.0) as u64
+/// Fragments that give this depth, where `ends` of each are read.
+pub fn fragments(m: &Illumina, genome: &Genome, coverage: f64, length: usize, ends: usize) -> u64 {
+    let bases = *yields(&m.insert, length).last().unwrap();
+    (coverage * genome.share / (ends as f64 * bases)).round().max(1.0) as u64
 }
 
 pub fn run(job: &Job, out: &mut [Out], progress: impl FnMut(f64)) -> Result<Totals> {
     let m = job.model;
     let tables = Tables::new(m);
-    let total = fragments(job.genome.share, job.coverage, job.ends, *yields(&m.insert, job.length).last().unwrap());
+    let total = job.fragments;
     // Small jobs need small blocks, or threads run out of work before the end. The size must not depend on the number of
     // threads, as the compressed files would.
     let size = (total / 256).clamp(BLOCK / 16, BLOCK);
@@ -218,10 +227,19 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
                 first -= 1
             }
             let mut rng = Rng::new(job.seed, first);
-            let (place, start, size) = fragment(job, t, &mut rng)?;
+            let (place, start, size, forward) = match job.source {
+                Source::Dna(genome) => {
+                    let (place, start, size) = fragment(job.model, genome, t, &mut rng)?;
+                    // Either strand can carry read one.
+                    (place, start, size, rng.next() >> 63 == 0)
+                }
+                Source::Rna(rna) => {
+                    let x = rna.fragment(&mut rng);
+                    totals.sources.push(x.0.key as u32);
+                    x
+                }
+            };
             let source = &place.contig.seq[start..start + size];
-            // Either strand can carry read one.
-            let forward = rng.next() >> 63 == 0;
             let mut levels = t.levels(size, &mut rng);
             let source = &flaws::molecule(source, &job.model.flaws, &mut rng, &mut wrong)[..];
             if first != id {
@@ -251,17 +269,14 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
             let used = x.at.min(x.real);
             let (a, b) = if plus { (start, start + used) } else { (start + size - used, start + size) };
             let o = &mut text[i % job.ends];
-            write!(
-                o,
-                "@read_{} hap={} ref={}:{}-{} strand={}",
-                id + 1,
-                place.hap,
-                place.contig.name,
-                a + 1,
-                b,
-                if plus { '+' } else { '-' }
-            )
-            .unwrap();
+            write!(o, "@read_{}", id + 1).unwrap();
+            match job.source {
+                Source::Rna(rna) => rna.origin(o, place, a, b, plus),
+                Source::Dna(_) => {
+                    let strand = if plus { '+' } else { '-' };
+                    write!(o, " hap={} ref={}:{}-{b} strand={strand}", place.hap, place.contig.name, a + 1).unwrap()
+                }
+            }
             if first != id {
                 write!(o, " copy=read_{}", first + 1).unwrap()
             }
@@ -275,9 +290,14 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
     Ok((text.into_iter().map(compress).collect(), totals))
 }
 
-fn fragment<'a>(job: &Job<'a>, t: &Tables, rng: &mut Rng) -> std::result::Result<(&'a engine::Place<'a>, usize, usize), Problem> {
+fn fragment<'a>(
+    m: &Illumina,
+    genome: &'a Genome<'a>,
+    t: &Tables,
+    rng: &mut Rng,
+) -> std::result::Result<(&'a engine::Place<'a>, usize, usize), Problem> {
     for _ in 0..100_000 {
-        let place = job.genome.pick(rng);
+        let place = genome.pick(rng);
         let mut size = t.fragment(rng);
         if size == 0 {
             continue;
@@ -288,10 +308,10 @@ fn fragment<'a>(job: &Job<'a>, t: &Tables, rng: &mut Rng) -> std::result::Result
         }
         let start = place.anywhere(size, rng);
         // Cheaper than looking at the sequence, so it comes first.
-        if rng.unit() >= uneven::keep(&job.model.uneven, place.key, start + size / 2) {
+        if rng.unit() >= uneven::keep(&m.uneven, place.key, start + size / 2) {
             continue;
         }
-        let (whole, cuts) = (&place.contig.seq, &job.model.cuts);
+        let (whole, cuts) = (&place.contig.seq, &m.cuts);
         if !cuts.is_empty() && rng.unit() >= cuts::keep(cuts, whole, start, true) * cuts::keep(cuts, whole, start + size, false) {
             continue;
         }

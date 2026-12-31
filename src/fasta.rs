@@ -65,25 +65,35 @@ fn note(known: &mut Vec<Range<usize>>, piece: &[u8], at: usize) {
     }
 }
 
+/// Opens a plain or gzip text. `what` is its option, with a blank or not.
+pub fn open(path: &Path, what: &str) -> Result<Box<dyn BufRead>> {
+    let mut magic = [0; 2];
+    let (n, file) = File::open(path).and_then(|mut f| Ok((f.read(&mut magic)?, f))).map_err(|e| {
+        let option = what.split(' ').next().unwrap_or(what);
+        Problem::new(format!("Cannot open the {what}")).file(path).cause(e).advice(format!("Check the path given to --{option}."))
+    })?;
+    let file = std::io::Cursor::new(magic[..n].to_vec()).chain(file);
+    Ok(if magic == [0x1f, 0x8b] {
+        Box::new(BufReader::with_capacity(1 << 20, MultiGzDecoder::new(file)))
+    } else {
+        Box::new(BufReader::with_capacity(1 << 20, file))
+    })
+}
+
 /// Plain or gzip FASTA, upper case, everything except ACGT stored as N.
 pub fn read(path: &Path) -> Result<Vec<Contig>> {
-    let mut file = File::open(path).map_err(|e| {
-        Problem::new("Cannot open the reference").file(path).cause(e).advice("Check the path given to --reference.")
-    })?;
-    let mut magic = [0; 2];
+    named(path, "reference")
+}
+
+/// The same, where `what` tells which file it is.
+pub fn named(path: &Path, what: &str) -> Result<Vec<Contig>> {
     let damaged = |e: std::io::Error| {
-        Problem::new("Cannot read the reference")
+        Problem::new(format!("Cannot read the {what}"))
             .file(path)
             .cause(e)
             .advice("The file seems damaged or cut short. Get a fresh copy.")
     };
-    let n = file.read(&mut magic).map_err(damaged)?;
-    let file = std::io::Cursor::new(magic[..n].to_vec()).chain(file);
-    let mut input: Box<dyn BufRead> = if magic == [0x1f, 0x8b] {
-        Box::new(BufReader::with_capacity(1 << 20, MultiGzDecoder::new(file)))
-    } else {
-        Box::new(BufReader::with_capacity(1 << 20, file))
-    };
+    let mut input = open(path, what)?;
     let mut contigs: Vec<Contig> = Vec::new();
     let mut names = HashSet::new();
     let mut line = Vec::new();
@@ -97,15 +107,12 @@ pub fn read(path: &Path) -> Result<Vec<Contig>> {
         if line.first() == Some(&b'>') {
             let name = String::from_utf8_lossy(&line[1..]).split_whitespace().next().unwrap_or("").to_string();
             if name.is_empty() || !names.insert(name.clone()) {
-                let (what, advice) = if name.is_empty() {
-                    ("A reference sequence has no name", "Write a name behind every '>'.")
+                let (fault, advice) = if name.is_empty() {
+                    ("has no name", "Write a name behind every '>'.")
                 } else {
-                    (
-                        "A reference sequence occurs twice",
-                        "Give every sequence a name of its own. Pass haplotypes as separate files.",
-                    )
+                    ("occurs twice", "Give every sequence a name of its own. Pass haplotypes as separate files.")
                 };
-                return Err(Problem::new(what)
+                return Err(Problem::new(format!("A {what} sequence {fault}"))
                     .file(path)
                     .fact("Sequence", format!("number {}, '{name}'", contigs.len() + 1))
                     .advice(advice)
@@ -119,7 +126,7 @@ pub fn read(path: &Path) -> Result<Vec<Contig>> {
         } else if let Some(c) = contigs.last_mut() {
             c.add(&line);
         } else if !line.is_empty() {
-            return Err(Problem::new("The reference is not FASTA")
+            return Err(Problem::new(format!("The {what} is not FASTA"))
                 .file(path)
                 .cause("it does not start with '>'")
                 .advice("Use a FASTA file, plain or gzip.")
@@ -127,7 +134,7 @@ pub fn read(path: &Path) -> Result<Vec<Contig>> {
         }
     }
     if contigs.iter().all(|c| c.seq.is_empty()) {
-        return Err(Problem::new("The reference holds no sequence")
+        return Err(Problem::new(format!("The {what} holds no sequence"))
             .file(path)
             .advice("Use a FASTA file with at least one sequence.")
             .into());

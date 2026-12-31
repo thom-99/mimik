@@ -23,6 +23,8 @@ pub struct Cli {
 pub enum Command {
     /// Simulate reads of a genome
     Dna(Dna),
+    /// Simulate reads of RNA (RNA-Seq)
+    Rna(Rna),
     /// Learn a model from aligned reads
     Train(Train),
     /// List the models at hand, or describe one
@@ -67,6 +69,59 @@ pub struct Dna {
     pub read_length: Option<usize>,
     /// Share of reads that are duplicates, 0 to 0.9 [default: as the model]
     #[arg(long, value_name = "SHARE", value_parser = share, help_heading = "Illumina only")]
+    pub copies: Option<f32>,
+    #[command(flatten)]
+    pub common: Common,
+}
+
+#[derive(ValueEnum, Clone, Copy, PartialEq)]
+pub enum Strand {
+    Forward,
+    Reverse,
+    Unstranded,
+}
+
+#[derive(Args)]
+#[command(group(clap::ArgGroup::new("route").required(true).args(["transcriptome", "reference"])))]
+pub struct Rna {
+    /// Sequences of the transcripts
+    #[arg(long, value_name = "FASTA", conflicts_with = "annotation")]
+    pub transcriptome: Option<PathBuf>,
+    /// Or the genome, together with --annotation
+    #[arg(long, value_name = "FASTA", requires = "annotation")]
+    pub reference: Option<PathBuf>,
+    /// Exons of the transcripts in this genome
+    #[arg(long, value_name = "GTF", requires = "reference")]
+    pub annotation: Option<PathBuf>,
+    /// TPM of each transcript: a table of Salmon, Kallisto or RSEM, or one with the columns transcript_id and tpm
+    #[arg(long, value_name = "TABLE")]
+    pub expression: PathBuf,
+    /// Model of an Illumina machine: a name that `mimik models` lists, or a .mimik file
+    #[arg(long)]
+    pub model: PathBuf,
+    /// Read pairs to write, or reads with --ends single, such as 10M
+    #[arg(long, value_name = "NUMBER", value_parser = amount)]
+    pub reads: u64,
+    /// Beginning of the names of the new files
+    #[arg(long, value_name = "PREFIX")]
+    pub output: String,
+    /// Way of read 1 along the transcript: forward, reverse or unstranded
+    #[arg(long, value_name = "WAY", hide_possible_values = true, default_value = "reverse")]
+    pub strand: Strand,
+    /// Same number, same reads [default: another one each time]
+    #[arg(long, value_name = "NUMBER")]
+    pub seed: Option<u64>,
+    /// Make each seed a library and sequencing run of its own instead of an average one
+    #[arg(long)]
+    pub vary_run: bool,
+    /// paired writes both ends of each fragment into two files, single one end into one file [default: paired]
+    #[arg(long, value_name = "ENDS", hide_possible_values = true)]
+    pub ends: Option<Ends>,
+    /// Length of each read [default: the longest of the model]
+    #[arg(long, value_name = "BASES")]
+    pub read_length: Option<usize>,
+    /// Share of reads that are duplicates, 0 to 0.9 [default: as the model]
+    #[arg(long, value_name = "SHARE", value_parser = share)]
     pub copies: Option<f32>,
     #[command(flatten)]
     pub common: Common,
@@ -122,6 +177,21 @@ fn budget(text: &str) -> std::result::Result<f64, String> {
 
 fn share(text: &str) -> std::result::Result<f32, String> {
     text.parse::<f32>().ok().filter(|x| (0.0..=0.9).contains(x)).ok_or("use a share from 0 to 0.9, such as 0.1".into())
+}
+
+fn amount(text: &str) -> std::result::Result<u64, String> {
+    let end = text.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(text.len());
+    let times = match &text[end..] {
+        "" => 1.0,
+        "k" | "K" => 1e3,
+        "m" | "M" => 1e6,
+        "g" | "G" => 1e9,
+        _ => 0.0,
+    };
+    let n = text[..end].parse::<f64>().unwrap_or(0.0) * times;
+    ((1.0..1e12).contains(&n) && n.fract() == 0.0)
+        .then_some(n as u64)
+        .ok_or("use a whole number such as 500000, 500k or 10M".into())
 }
 
 fn coverage(text: &str) -> std::result::Result<f64, String> {

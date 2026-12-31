@@ -11,6 +11,7 @@ pub mod model;
 pub mod net;
 pub mod problem;
 pub mod repeat;
+pub mod rna;
 pub mod rng;
 pub mod site;
 pub mod slips;

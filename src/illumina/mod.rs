@@ -1,4 +1,4 @@
-mod cuts;
+pub mod cuts;
 pub mod flaws;
 pub mod simulate;
 mod suits;
