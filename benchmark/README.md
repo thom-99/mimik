@@ -139,6 +139,12 @@ python benchmark/character.py judge PROFILE LABEL ...
 - Only reads with at least half of their bases on judgeable reference count, and coverage only in the middle half of each piece. The margins of the pieces hold no real reads.
 - A simulated set is used again only while model, program, reference and amount are the same.
 
+### Checking the classifier benchmark
+
+`realism.tell` groups rows by contig once, then applies the overlap limits in the original row order. For the AUC interval, all 200 bootstrap draws share one ranking of the scores. Each draw only changes the weights of the blocks. Tied scores still count half.
+
+Run `PYTHONPATH=benchmark python -m unittest test_final.Realism` from the project root. To time a change, compare the complete result of `tell` on identical inputs and seeds before comparing times. This measures the classifier and its interval separately from simulation and feature extraction.
+
 ### Structural variation
 
 Use canonical reference coordinates to specify phased variants and confirm all three resulting sequences independently. PBSIM3 origins in MAF files refer to the altered haplotype. Remap reads to the canonical reference before calling. The unchanged controls use the full target depth on one copy. Triploids use one third per copy at 12× and 30×. Simulations use legacy QSHMM ONT and RSII. No HiFi consensus is implied. Include small contigs in Sniffles. Both callers use minimum support three. Evaluate PASS insertions and deletions as specified in STATUS.md. Match greedily by nearest eligible breakpoint in truth order. Real Tier 1 intervals use BED coordinates, requiring the anchor and deletion span inside a single interval. Other call types are outside the pilot.

@@ -170,26 +170,43 @@ def models(seed):
     return dict(trees=HistGradientBoostingClassifier(max_iter=150, learning_rate=0.08, random_state=seed), linear=make_pipeline(StandardScaler(), LogisticRegression(max_iter=300, alpha=10)))
 
 
+def areas(score, label):
+    """The bootstrap changes weights, but never the order of scores or which scores tie."""
+    _, group = np.unique(score, return_inverse=True)
+    negative, positive = label == 0, label == 1
+
+    def weighted(weight=None):
+        w = np.ones(len(group)) if weight is None else weight
+        zero, one = np.bincount(group, w * negative), np.bincount(group, w * positive)
+        below = np.cumsum(zero) - zero
+        return float(((below + zero / 2) * one).sum() / max(1e-12, zero.sum() * one.sum()))
+
+    return weighted
+
+
 def area(score, label, weight=None):
     """Probability that a molecule of the second set gets the higher score. Ties count half."""
-    weight = np.ones(len(score)) if weight is None else weight
-    order = np.argsort(score, kind="stable")
-    s, y, w = score[order], label[order], weight[order]
-    _, group = np.unique(s, return_inverse=True)
-    zero, one = np.bincount(group, w * (y == 0)), np.bincount(group, w * (y == 1))
-    below = np.cumsum(zero) - zero
-    return float(((below + zero / 2) * one).sum() / max(1e-12, zero.sum() * one.sum()))
+    return areas(score, label)(weight)
 
 
 def alike(a, b, least=50):
     """Which molecules of two sets lie where both have some and at least half of the bases can be judged."""
+    def groups(p):
+        # Index each contig once, keeping the original row numbers for the masks.
+        ids = p[:, 0]
+        order = np.argsort(ids, kind="stable")
+        cuts = np.flatnonzero(np.diff(ids[order])) + 1
+        return {ids[i[0]]: i for i in np.split(order, cuts) if len(i)}
+
     keep = [np.zeros(len(p), bool) for p in (a, b)]
-    for c in np.intersect1d(a[:, 0], b[:, 0]):
-        middle = [p[:, 1:3].mean(1) for p in (a, b)]
-        ends = [np.quantile(m[p[:, 0] == c], (0.01, 0.99)) for m, p in zip(middle, (a, b))]
-        low, high = max(e[0] for e in ends), min(e[1] for e in ends)
-        for k, m, p in zip(keep, middle, (a, b)):
-            k |= (p[:, 0] == c) & (m >= low) & (m <= high) & (p[:, 3] >= least)
+    middle = [p[:, 1:3].mean(1) for p in (a, b)]
+    x, y = groups(a), groups(b)
+    for c in x.keys() & y.keys():
+        rows = x[c], y[c]
+        ends = [np.quantile(m[i], (0.01, 0.99)) for m, i in zip(middle, rows)]
+        low, high = max(z[0] for z in ends), min(z[1] for z in ends)
+        for k, m, p, i in zip(keep, middle, (a, b), rows):
+            k[i] = (m[i] >= low) & (m[i] <= high) & (p[i, 3] >= least)
     return keep
 
 
@@ -228,8 +245,9 @@ def tell(a, b, sizes, group="all", seed=1, shuffled=False, repeats=200, judge=No
     ok = ~np.isnan(out)
     out, y, block = out[ok], y[ok], block[ok]
     blocks, index = np.unique(block, return_inverse=True)
-    draws = [area(out, y, np.bincount(rng.integers(0, len(blocks), len(blocks)), minlength=len(blocks))[index].astype(float)) for _ in range(repeats)]
-    return dict(auc=area(out, y), low=float(np.quantile(draws, 0.025)), high=float(np.quantile(draws, 0.975)), molecules=int(n), blocks=len(blocks), classifier=max(set(used), key=used.count))
+    weighted = areas(out, y)
+    draws = [weighted(np.bincount(rng.integers(0, len(blocks), len(blocks)), minlength=len(blocks))[index].astype(float)) for _ in range(repeats)]
+    return dict(auc=weighted(), low=float(np.quantile(draws, 0.025)), high=float(np.quantile(draws, 0.975)), molecules=int(n), blocks=len(blocks), classifier=max(set(used), key=used.count))
 
 
 def halves(set_, seed=1):

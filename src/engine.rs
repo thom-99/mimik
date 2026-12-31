@@ -163,7 +163,7 @@ impl Line {
     fn lock(&self) -> MutexGuard<'_, Queue> { self.queue.lock().unwrap_or_else(|e| e.into_inner()) }
 }
 
-/// Ends the other workers when one leaves early.
+/// Wakes waiters when a worker or the writer unwinds.
 struct Leave<'a>(&'a Line);
 impl Drop for Leave<'_> {
     fn drop(&mut self) {
@@ -187,6 +187,9 @@ pub fn run(blocks: u64, threads: usize, room: usize, out: &mut [Out], mut progre
             drop(q);
             let made = work(b);
             let mut q = line.lock();
+            // All earlier blocks have already started. Finish those in order so the first
+            // error wins, but never start another block after a known failure.
+            if made.is_err() { q.next = blocks }
             q.held += size(&made);
             q.done.insert(b, made);
             if b == q.written { line.changed.notify_all() }
@@ -194,6 +197,8 @@ pub fn run(blocks: u64, threads: usize, room: usize, out: &mut [Out], mut progre
     };
     // Threads of their own, as a caller that is itself a worker of the pool would wait for its own place in it.
     std::thread::scope(|s| {
+        // A panic in the writer or progress callback must wake workers before the scope joins them.
+        let _leave = Leave(&line);
         for _ in 0..threads.min(blocks as usize) { s.spawn(&worker); }
         let mut write = || {
             let mut totals = Totals { threads, ..Default::default() };
@@ -231,7 +236,12 @@ pub fn unwritten(e: std::io::Error) -> Problem {
     Problem::new("Cannot write the output").cause(e).advice("Free some space or choose another --output. No unfinished file was left behind.")
 }
 
-fn size(b: &Block) -> usize { b.as_ref().map_or(0, |x| x.0.iter().map(Vec::len).sum()) }
+/// Compressed buffers retain their spare capacity until the writer drops them.
+fn size(b: &Block) -> usize {
+    size_of::<Block>() + b.as_ref().map_or(0, |(text, t)| {
+        text.capacity() * size_of::<Vec<u8>>() + text.iter().map(Vec::capacity).sum::<usize>() + t.lengths.capacity() * size_of::<u32>()
+    })
+}
 
 #[cfg(test)]
 mod tests {
@@ -299,6 +309,33 @@ mod tests {
             let panicked = std::panic::catch_unwind(|| run(1 << 40, 4, room, &mut sink(), |_| {}, |b| if b == 50 { panic!("bug") } else { good(b) }).is_ok());
             assert!(panicked.is_err());
         }
+    }
+
+    #[test]
+    fn waiting_blocks_count_reserved_space() {
+        let block = Ok((vec![Vec::with_capacity(4096)], Totals { lengths: Vec::with_capacity(100), ..Default::default() }));
+        assert!(size(&block) >= 4096 + 100 * size_of::<u32>());
+    }
+
+    #[test]
+    fn failed_blocks_stop_new_work_in_order() {
+        let starts = std::sync::atomic::AtomicUsize::new(0);
+        let error = run(10_000, 4, 1 << 20, &mut [], |_| {}, |b| {
+            starts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Err(Problem::new(format!("block {b}")))
+        });
+        assert_eq!(error.err().unwrap().to_string(), "block 0");
+        assert!(starts.into_inner() <= 4);
+    }
+
+    #[test]
+    fn a_panicking_writer_releases_waiting_workers() {
+        let (send, received) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(|| run(100, 2, 0, &mut [], |_| panic!("progress"), |_| Ok((vec![], Totals::default()))));
+            send.send(result.is_err()).unwrap();
+        });
+        assert!(received.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
     }
 
     #[test]

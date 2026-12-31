@@ -399,6 +399,23 @@ class Realism(unittest.TestCase):
         (self.root / name / "map.sam").write_text("@SQ\tSN:c\tLN:1000000\n" + "".join(rows[::order]))
         return self.tool.load(self.root / name, self.ref, self.mask, False)
 
+    def test_area_weights_pairs_and_splits_ties(self):
+        score = np.array([3, 1, 2, 1, 4, 2])
+        label = np.array([0, 1, 0, 0, 1, 1])
+        area = self.tool.areas(score, label)
+        for weights in ([1] * 6, [0, 2, 3, 1, 0, 4], [3, 0, 0, 2, 1, 0]):
+            a, b = [np.repeat(score, weights)[np.repeat(label, weights) == k] for k in (0, 1)]
+            diff = b[:, None] - a
+            self.assertEqual(area(np.array(weights)), ((diff > 0) + 0.5 * (diff == 0)).mean())
+        self.assertEqual(area(), self.tool.area(score, label))
+
+    def test_alike_keeps_row_order_across_contigs(self):
+        # Contig 7 overlaps only in the middle, 9 is a singleton, 5 and 8 are private.
+        a = np.array([[7, 0, 2, 80], [5, 6, 8, 90], [7, 4, 6, 50], [9, 0, 2, 49], [7, 8, 10, 80]])
+        b = np.array([[9, 0, 2, 50], [7, 3, 5, 90], [8, 0, 2, 70], [7, 6, 8, 90], [7, 5, 7, 90]])
+        np.testing.assert_array_equal(self.tool.alike(a, b), [[0, 0, 1, 0, 0], [1, 0, 0, 0, 1]])
+        self.assertFalse(any(k.any() for k in self.tool.alike(a, b[2:3])))
+
     def test_finds_differences_and_only_those(self):
         a, b = self.reads("a", 1), self.reads("b", 2)
         ask = lambda x, y, g="all", **more: self.tool.tell(x, y, [1_000_000], g, repeats=20, **more)
