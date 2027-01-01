@@ -93,7 +93,7 @@ pub struct Rna {
     /// Exons of the transcripts in this genome
     #[arg(long, value_name = "GTF", requires = "reference")]
     pub annotation: Option<PathBuf>,
-    /// The genome is that of bacteria: takes genes instead of exons, from GTF or GFF3, and neighbours often share one RNA
+    /// For bacteria: takes the genes from a GTF or GFF3 file, and neighbours often share one RNA
     #[arg(long, requires = "annotation", conflicts_with = "transcriptome")]
     pub bacteria: bool,
     /// TPM of each transcript: a table of Salmon, Kallisto or RSEM, or one with the columns transcript_id and tpm
@@ -123,7 +123,7 @@ pub struct Rna {
     /// Length of each read [default: the longest of the model]
     #[arg(long, value_name = "BASES")]
     pub read_length: Option<usize>,
-    /// Mean length of the fragments, 60 to 1000 [default: as usual, about 250, or 210 with --bacteria]
+    /// Mean length of the fragments, 60 to 1000 [default: as usual, about 250, or 220 with --bacteria]
     #[arg(long, value_name = "BASES", value_parser = clap::value_parser!(u32).range(60..=1000))]
     pub fragment_length: Option<u32>,
     /// Share of reads that are duplicates, 0 to 0.9 [default: as the model]

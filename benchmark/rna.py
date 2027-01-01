@@ -276,17 +276,17 @@ def reach(rows, long_=250):
     return out
 
 
-def middling(all_):
-    """The half of the runs in which a usual share of transcripts has a step. In bacteria it is 4 to 77%, and the extreme runs would decide."""
+def stepping(all_):
+    """For bacteria, the half of the runs in which more genes have a step. Mimik puts one step on an RNA, but learns them from genes, and on an RNA with
+    several genes it shows in one of them at most. With this half, its genes have about as many as those of the median run."""
     share = [(np.array(h["borders"])[:, [2, 4]] < CLEAR).mean() for h in all_]
-    low, high = np.percentile(share, [25, 75])
-    return [h for h, x in zip(all_, share) if low <= x <= high]
+    return [h for h, x in zip(all_, share) if x >= np.median(share)]
 
 
-def library(all_, stepping=None):
+def library(all_, steps_of=None):
     """The usual library is the mean of all runs: of quantiles for lengths, of logarithms for weights, and the median for what is left and for primers."""
     q = (np.arange(20000) + 0.5) / 20000
-    steps = clear(stepping or all_)
+    steps = clear(steps_of or all_)
     all_ = [h | {"places": np.reshape(h["places"], (-1, PARTS)) / reach(steps)} for h in all_]
     lengths = np.mean([np.interp(q, np.cumsum(smoothed(h["insert"])), np.arange(LONGEST + 1)) for h in all_], 0)
     mean = lambda x: np.exp(np.mean(np.log(x), 0))
@@ -363,7 +363,7 @@ def main():
         animals = library(read(HOME, ROOT / "benchmark/records/rna.json"))
         # Wrong letters near primers were measured on human and mouse only.
         bacteria = [h | {"primers": animals["usual"]["primers"]} for h in read(HOME / "bac", ROOT / "benchmark/records/rna-bacteria.json")]
-        bacteria = library(bacteria, middling(bacteria))
+        bacteria = library(bacteria, stepping(bacteria))
         (ROOT / "src/rna.json").write_text(json.dumps(dict(animals=animals, bacteria=bacteria), separators=(",", ":")) + "\n")
     elif task == "simulate":
         run, program = runs
