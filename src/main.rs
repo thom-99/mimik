@@ -387,6 +387,7 @@ fn rna(a: Rna) -> Result<()> {
         vary_run,
         ends,
         read_length,
+        fragment_length,
         copies,
         common,
     } = a;
@@ -413,7 +414,10 @@ fn rna(a: Rna) -> Result<()> {
         (_, Some(genome), Some(genes)) => Transcripts::annotated(genome, genes, &expression)?,
         _ => unreachable!("the command line asks for one of both"),
     };
-    let library = Library::new(vary_run.then_some(machine.seed));
+    let mut library = Library::new(vary_run.then_some(machine.seed));
+    if let Some(mean) = fragment_length {
+        library.stretch(mean as f64)
+    }
     let way = match strand {
         cli::Strand::Forward => (Strand::Forward, "forward"),
         cli::Strand::Reverse => (Strand::Reverse, "reverse"),

@@ -54,6 +54,8 @@ pub struct Transcripts {
     pub contigs: Vec<Contig>,
     pub lengths: Vec<usize>,
     pub tpm: Vec<f64>,
+    /// Whether the TPM follow the rule of RSEM, see `Library::offers`.
+    pub rsem: bool,
     /// From an annotation only.
     pub genes: Vec<String>,
     origins: Vec<Origin>,
@@ -71,12 +73,12 @@ impl Transcripts {
         for (i, c) in contigs.iter().enumerate() {
             names.entry(short(&c.name).into()).or_insert(i);
         }
-        let tpm = abundance(expression, &names, contigs.len(), path)?;
+        let (tpm, rsem) = abundance(expression, &names, contigs.len(), path)?;
         let lengths = contigs.iter().map(|c| c.seq.len()).collect();
         for (c, _) in contigs.iter_mut().zip(&tpm).filter(|x| *x.1 == 0.0) {
             *c = Contig::new(std::mem::take(&mut c.name), Vec::new())
         }
-        Ok(Transcripts { contigs, lengths, tpm, genes: Vec::new(), origins: Vec::new() })
+        Ok(Transcripts { contigs, lengths, tpm, rsem, genes: Vec::new(), origins: Vec::new() })
     }
 
     /// Puts transcripts together from the exons of an annotation.
@@ -142,7 +144,7 @@ impl Transcripts {
                     .into());
             }
         }
-        let tpm = abundance(expression, &names, ids.len(), annotation)?;
+        let (tpm, rsem) = abundance(expression, &names, ids.len(), annotation)?;
         let genome = fasta::read(reference)?;
         let found: HashMap<&str, &Contig> = genome.iter().map(|c| (&c.name[..], c)).collect();
         let mut contigs = Vec::with_capacity(ids.len());
@@ -170,7 +172,7 @@ impl Transcripts {
             }
             contigs.push(Contig::new(id, seq))
         }
-        Ok(Transcripts { contigs, lengths: origins.iter().map(Origin::len).collect(), tpm, genes, origins })
+        Ok(Transcripts { contigs, lengths: origins.iter().map(Origin::len).collect(), tpm, rsem, genes, origins })
     }
 
     pub fn expressed(&self) -> usize {
@@ -198,8 +200,9 @@ fn short(name: &str) -> &str {
     name.split('|').next().unwrap_or(name)
 }
 
-/// TPM of every transcript, from a table of Salmon, Kallisto, RSEM or the user. Those that the table lacks have none.
-fn abundance(path: &Path, names: &HashMap<String, usize>, n: usize, transcripts: &Path) -> Result<Vec<f64>> {
+/// TPM of every transcript, from a table of Salmon, Kallisto, RSEM or the user, and whether it is from RSEM. Transcripts
+/// that the table lacks have none.
+fn abundance(path: &Path, names: &HashMap<String, usize>, n: usize, transcripts: &Path) -> Result<(Vec<f64>, bool)> {
     let mut input = fasta::open(path, "expression table")?;
     let wrong = |number: usize, why: String| {
         Problem::new("Cannot read the expression table").file(path).fact("Line", number).cause(why).advice(
@@ -218,6 +221,7 @@ fn abundance(path: &Path, names: &HashMap<String, usize>, n: usize, transcripts:
         };
         return Err(wrong(1, why.into()).into());
     };
+    let rsem = head.contains(&"effective_length");
     let (mut out, mut unknown, mut number) = (vec![None; n], Vec::new(), 1);
     while {
         line.clear();
@@ -252,15 +256,15 @@ fn abundance(path: &Path, names: &HashMap<String, usize>, n: usize, transcripts:
     if out.iter().all(|&x| x == 0.0) {
         return Err(Problem::new("No transcript is expressed").file(path).advice("At least one TPM must be above 0.").into());
     }
-    Ok(out)
+    Ok((out, rsem))
 }
 
 /// Equal parts of a transcript that differ in how often fragments start there.
 pub const PARTS: usize = 20;
 /// Transcripts up to these lengths behave alike, and all longer ones.
 pub const SIZES: [usize; 4] = [1000, 2000, 4000, 8000];
-/// No fragment is this many times as frequent as the usual one, first for its letters and GC and then for its lumps.
-const TOP: [f64; 2] = [24.0, 8.0];
+/// No fragment is this many times as frequent as the usual one, for all reasons together and for its lumps alone.
+const TOP: [f64; 2] = [60.0, 8.0];
 /// Stretches that share a lump are about this long, first around the ends of fragments and then around their middle.
 const LUMPS: [usize; 2] = [50, 800];
 /// Letters that give a stretch its lump.
@@ -315,10 +319,28 @@ impl Library {
         }
     }
 
-    /// Fragments that a transcript of `n` bases offers. Longer ones offer more, and all count as often as their length occurs.
-    fn offers(&self, n: usize) -> f64 {
-        self.insert.iter().enumerate().take(n + 1).skip(1).map(|(f, &w)| w as f64 * (n - f + 1) as f64).sum::<f64>()
-            / self.insert.iter().map(|&w| w as f64).sum::<f64>()
+    /// Fragments that a transcript of `n` bases offers. Longer ones offer more. All lengths of fragments count as often as
+    /// they occur, for RSEM among all fragments, for Salmon and Kallisto among those that fit. So short transcripts give more
+    /// reads for the same TPM by the rule of the latter. Each table is read by the rule that it was made with.
+    fn offers(&self, n: usize, rsem: bool) -> f64 {
+        let fit = &self.insert[..self.insert.len().min(n + 1)];
+        let sum = |part: &[f32]| part.iter().map(|&w| w as f64).sum::<f64>();
+        let places: f64 = fit.iter().enumerate().map(|(f, &w)| w as f64 * (n - f + 1) as f64).sum();
+        places / sum(if rsem { &self.insert } else { fit }).max(f64::MIN_POSITIVE)
+    }
+
+    /// The same library with fragments of another mean length.
+    pub fn stretch(&mut self, mean: f64) {
+        let old = std::mem::take(&mut self.insert);
+        let sum = |f: &dyn Fn(usize) -> f64| old.iter().enumerate().map(|(i, &w)| w as f64 * f(i)).sum::<f64>();
+        let times = mean * sum(&|_| 1.0) / sum(&|i| i as f64);
+        let at = |i: usize| old.get(i).map_or(0.0, |&w| w as f64);
+        self.insert = (0..(old.len() as f64 * times).ceil() as usize)
+            .map(|i| {
+                let (place, part) = ((i as f64 / times) as usize, (i as f64 / times).fract());
+                (at(place) * (1.0 - part) + at(place + 1) * part) as f32
+            })
+            .collect()
     }
 }
 
@@ -336,7 +358,7 @@ impl<'a> Rna<'a> {
     pub fn new(transcripts: &'a Transcripts, library: Library, strand: Strand) -> Result<Self> {
         // Two transcripts of equal abundance give fragments in proportion to what they offer.
         let longest = transcripts.lengths.iter().max().map_or(0, |&n| n.min(library.insert.len()));
-        let offers: Vec<f64> = (0..=longest).map(|n| library.offers(n)).collect();
+        let offers: Vec<f64> = (0..=longest).map(|n| library.offers(n, transcripts.rsem)).collect();
         let more = |n: usize| offers[n.min(longest)] + n.saturating_sub(longest) as f64;
         let genome = Genome::weighted(&transcripts.contigs, |i, n| transcripts.tpm[i] * more(n));
         if genome.places.is_empty() {
@@ -362,6 +384,9 @@ impl<'a> Rna<'a> {
     pub fn fragment(&self, rng: &mut Rng) -> (&Place<'a>, usize, usize, bool) {
         let l = &self.library;
         let most = l.gc.iter().fold(0.0, |a: f32, &x| a.max(x)) as f64;
+        let [ends, middle] = l.lumps.map(|x| x as f64);
+        // No value of `normal` lies above 8.6.
+        let highest = (8.6 * middle - middle * middle / 2.0).exp();
         let mut found = None;
         for _ in 0..10_000 {
             let place = self.genome.pick(rng);
@@ -384,19 +409,20 @@ impl<'a> Rna<'a> {
             let start = place.start + ((along * (place.len - size + 1) as f64) as usize).min(place.len - size);
             let seq = &place.contig.seq;
             found = Some((place, start, size));
-            let ends = cuts::weight(&l.ends[0], seq, start, true) * cuts::weight(&l.ends[1], seq, start + size, false);
-            let gc = || l.gc[gc_percent(&seq[start..start + size]).unwrap_or(50)] as f64;
-            // The ends alone refuse most, without a look at GC.
+            // From quick to slow. Most are refused before the slow parts, which can only raise the weight so much.
             let x = rng.unit() * TOP[0];
-            if x >= ends * most || x >= ends * gc() {
+            let mut weight = cuts::weight(&l.ends[0], seq, start, true) * cuts::weight(&l.ends[1], seq, start + size, false);
+            if x >= weight * most * TOP[1] {
                 continue;
             }
-            // Slower, so it is asked last.
-            let [ends, along] = l.lumps.map(|x| x as f64);
-            let lumps = ends * (lump(seq, start, LUMPS[0], 1) + lump(seq, start + size, LUMPS[0], 2)) - ends * ends
-                + along * lump(seq, start + size / 2, LUMPS[1], 3)
-                - along * along / 2.0;
-            if rng.unit() * TOP[1] < lumps.exp() {
+            weight *= l.gc[gc_percent(&seq[start..start + size]).unwrap_or(50)] as f64;
+            let lumps = lump(seq, start, LUMPS[0], 1) + lump(seq, start + size, LUMPS[0], 2);
+            let lumps = (ends * lumps - ends * ends).exp();
+            if x >= weight * (lumps * highest).min(TOP[1]) {
+                continue;
+            }
+            let lumps = lumps * (middle * lump(seq, start + size / 2, LUMPS[1], 3) - middle * middle / 2.0).exp();
+            if x < weight * lumps.min(TOP[1]) {
                 break;
             }
         }
@@ -459,7 +485,8 @@ mod tests {
         let mut rng = Rng::new(9, 0);
         let mut seq = |n: usize| (0..n).map(|_| b"ACGT"[rng.below(4)]).collect::<Vec<u8>>();
         let contigs = sizes.iter().enumerate().map(|(i, &n)| Contig::new(format!("t{i}"), seq(n))).collect();
-        Transcripts { contigs, lengths: sizes.to_vec(), tpm: tpm.to_vec(), genes: Vec::new(), origins: Vec::new() }
+        let (lengths, tpm) = (sizes.to_vec(), tpm.to_vec());
+        Transcripts { contigs, lengths, tpm, rsem: false, genes: Vec::new(), origins: Vec::new() }
     }
 
     #[test]
@@ -484,6 +511,46 @@ mod tests {
         assert!((seen[0] / N as f64 - share).abs() < 0.01 && seen[2] + seen[3] == 0.0, "{seen:?}");
         assert!((forward as f64 / N as f64 - 0.5).abs() < 0.01);
         assert!(starts.iter().all(|&n| (n as f64 * 4.0 / seen[1] - 1.0).abs() < 0.05), "{starts:?}");
+    }
+
+    #[test]
+    fn short_transcripts_follow_the_rule_of_their_table() {
+        let mut t = some(&[150, 2000], &[900.0, 100.0]);
+        let mut share = |rsem| {
+            t.rsem = rsem;
+            let rna = Rna::new(&t, even(101..301), Strand::Forward).unwrap();
+            let mut rng = Rng::new(3, 1);
+            (0..40_000).filter(|_| rna.fragment(&mut rng).0.key == 0).count() as f64 / 40_000.0
+        };
+        // On average 25.5 places for the lengths that fit, which are 50 of 200, and 1800.5 on the long one.
+        let wanted = |places: f64| 900.0 * places / (900.0 * places + 100.0 * 1800.5);
+        let (salmon, rsem) = (share(false), share(true));
+        assert!((salmon - wanted(25.5)).abs() < 0.01 && (rsem - wanted(25.5 / 4.0)).abs() < 0.01, "{salmon} {rsem}");
+        // The columns tell the two apart.
+        let path = std::env::temp_dir().join(format!("mimik-rule-{}", std::process::id()));
+        for (head, rsem) in
+            [("Name\tLength\tEffectiveLength\tTPM", false), ("transcript_id\tlength\teffective_length\tTPM", true)]
+        {
+            std::fs::write(&path, format!("{head}\na\t9\t8\t5\n")).unwrap();
+            assert_eq!(abundance(&path, &HashMap::from([("a".into(), 0)]), 1, &path).unwrap(), (vec![5.0], rsem));
+        }
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn fragments_take_the_length_asked_for() {
+        let t = some(&[5000], &[1.0]);
+        for wanted in [60.0, 180.0, 1000.0] {
+            let mut library = Library::new(None);
+            library.stretch(wanted);
+            let rna = Rna::new(&t, Library { insert: library.insert, ..even(0..1) }, Strand::Forward).unwrap();
+            let mut rng = Rng::new(3, 1);
+            let sizes: Vec<f64> = (0..20_000).map(|_| rna.fragment(&mut rng).2 as f64).collect();
+            let mean = sizes.iter().sum::<f64>() / 2e4;
+            let spread = (sizes.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / 2e4).sqrt() / mean;
+            // Long ones have a little less room in the transcript.
+            assert!((0.95..1.01).contains(&(mean / wanted)) && (0.3..0.5).contains(&spread), "{wanted} {mean} {spread}");
+        }
     }
 
     #[test]
@@ -567,7 +634,7 @@ mod tests {
             );
             let all = l.insert.iter().chain(&l.gc).chain(&l.places).chain(l.ends.iter().flatten()).chain(&l.lumps);
             assert!(l.primers.iter().all(|x| x.len() == 6 && x.iter().all(|x| (0.0..0.6).contains(x))));
-            assert!(all.clone().all(|x| (0.0..1e6).contains(x)) && l.insert[0] == 0.0 && l.offers(300) > 0.0);
+            assert!(all.clone().all(|x| (0.0..1e6).contains(x)) && l.insert[0] == 0.0 && l.offers(300, true) > 0.0);
         }
     }
 }

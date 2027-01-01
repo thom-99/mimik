@@ -70,7 +70,7 @@ You get the reads, here 10 million pairs, and `sample.counts.tsv` with the true 
 
 ## Useful options
 
-These go with `mimik dna`, and all but the second also with `mimik rna`:
+These go with `mimik dna`, and all but the second also with `mimik rna`. The fragment length is for `mimik rna` only:
 
 | Option | What it does |
 |---|---|
@@ -78,6 +78,7 @@ These go with `mimik dna`, and all but the second also with `mimik rna`:
 | `--reference a.fa b.fa` | Takes one FASTA for each haplotype. They share the coverage |
 | `--ends single` | Writes single-end reads instead of pairs (Illumina) |
 | `--read-length 100` | Writes shorter reads (Illumina) |
+| `--fragment-length 180` | Sets the mean length of the RNA fragments (`mimik rna`) |
 | `--copies 0.1` | Sets the share of reads that are duplicates (Illumina) |
 | `--vary-run` | Makes each seed a sequencing run of its own. Useful for many datasets that should differ as real runs do. Needs a ready-made model |
 | `--threads 4`, `--memory 12G` | Limits what Mimik may use |

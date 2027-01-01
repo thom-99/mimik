@@ -1170,6 +1170,7 @@ fn both_routes_give_the_same_rna_reads_with_their_true_origin() {
         ("either", format!("{genomic} --strand unstranded")),
         ("single", format!("{genomic} --ends single")),
         ("copied", format!("{genomic} --copies 0.3")),
+        ("long", format!("{genomic} --fragment-length 400")),
     ] {
         let o = mimik(&d, &format!("rna {args} --model m.mimik --seed 7 --output {name}"));
         assert!(o.status.success(), "{}", said(&o));
@@ -1228,6 +1229,14 @@ fn both_routes_give_the_same_rna_reads_with_their_true_origin() {
     assert_eq!(rows[3], ["t2", "g1", "1700", "300000", &named("t2")]);
     assert_eq!(rows[4], ["t3", "g1", "20", "100000", "0"]);
     assert!(read("copied_R1").iter().filter(|l| l.contains(" copy=read_")).count().abs_diff(900) < 120);
+    // From the first base of read 2 to the last of read 1.
+    let ends = |name: &str, last: bool| -> Vec<usize> {
+        let span = |l: &String| l.split([':', ' ', '-']).nth(if last { 3 } else { 2 }).unwrap().parse().unwrap();
+        read(name).iter().step_by(4).map(span).collect()
+    };
+    let (from, to) = (ends("long_R2", false), ends("long_R1", true));
+    let mean = from.iter().zip(&to).map(|(a, b)| b + 1 - a).sum::<usize>() / 3000;
+    assert!((360..410).contains(&mean), "{mean}");
 }
 
 fn unzipped_fasta(path: &Path) -> std::collections::HashMap<String, Vec<u8>> {
