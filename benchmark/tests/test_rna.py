@@ -42,6 +42,23 @@ class Habits(unittest.TestCase):
         self.assertTrue(np.allclose(kept["usual"]["places"], kept["runs"][0]["places"], atol=0.01))
         self.assertEqual(kept["usual"]["lumps"], [0, 0])
 
+    def test_missing_ends_are_found(self):
+        rng, rows = np.random.default_rng(4), []
+        for i in range(80):
+            a = rng.integers(0, 2801, 1200)
+            # Every fifth transcript begins 600 bases later in nine of ten molecules.
+            rows += [(i, x, 200, 0) for x in a[(a >= 600) | (rng.random(1200) < (1 if i % 5 else 0.1))]]
+        data = type("Data", (), dict(places=np.array(rows), size=np.full(80, 3000), rng=rng))
+        out = np.array(rna.borders(data))
+        self.assertEqual(len(out), 80)
+        self.assertGreater(np.isin(out[::5, 1], [400, 600, 900]).mean(), 0.9)
+        self.assertAlmostEqual(np.median(out[::5, 2]), 0.1, delta=0.04)
+        self.assertGreater((np.delete(out, np.s_[::5], 0)[:, 2] > rna.CLEAR).mean(), 0.95)
+        self.assertGreater((out[:, 4] > rna.CLEAR).mean(), 0.9)
+        # Learning takes the steps out of the usual course.
+        course = rna.reach(rna.clear([dict(borders=out.tolist())] * 3))[2]
+        self.assertAlmostEqual(course[0] / course[-1], 0.79, delta=0.05)
+
     def test_the_most_abundant_transcript_stands_for_its_gene(self):
         with tempfile.TemporaryDirectory() as d:
             table = Path(d) / "quant.sf"

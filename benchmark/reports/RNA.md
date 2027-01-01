@@ -181,3 +181,43 @@ Mimik is harder to recognise in all 11 runs, and its error rate is closer in 10.
 in both numbers, and against Polyester as it comes only in Spearman. For genes it does not hold, by about one point in a hundred. Part of the reason is that even coverage makes
 the work of Salmon easier: both simulators do worse once their uneven coverage is switched on. The other part is a limit of Mimik: short transcripts get too few
 reads, which shifts all others where a run has many of them (SRR34554387, mostly small RNA).
+
+## Changes of 1 January 2027, after both tests
+
+The 12 runs of the second round serve here as well. They taught nothing, but they are no longer a fresh test.
+
+### Short transcripts
+
+Salmon and Kallisto expect more reads from transcripts that are hardly longer than a fragment than RSEM does. Mimik followed the rule of RSEM for every table. Now it follows the tool that made the
+table. Reads of transcripts by length, as a multiple of the real run, summed over the 12 runs:
+
+| | up to 150 | 150 to 200 | 200 to 300 | 300 to 500 | 500 to 1000 | longer |
+|---|---:|---:|---:|---:|---:|---:|
+| Before | 0.03 | 0.10 | 0.39 | 0.83 | 1.01 | 1.03 |
+| Now | 0.70 | 0.73 | 0.50 | 0.88 | 1.00 | 1.03 |
+| Now, told the mean fragment length of the run | 0.95 | 1.30 | 0.73 | 1.01 | 1.03 | 1.01 |
+
+### Fragment length
+
+`--fragment-length` stretches the usual lengths to a mean. Told the mean of each run, the median distance falls from 0.258 to 0.060, where another real run is 0.339 away. It is closer than
+another real run in all 12 runs, and in 6 without the option. This is no test of realism, as Mimik is told something of the run.
+
+### Is the expression found again? Three programs
+
+On four runs (SRR34016256, SRR24911581, SRR36737814, SRR34761023), Salmon and Kallisto read 500,000 pairs of each simulator, and RSEM 200,000. Share of genes that are wrong by more than a factor of 2, mean of the four runs:
+
+| Read by | Mimik before | Mimik with the new rule | Polyester, as it comes | RSEM, as it comes |
+|---|---:|---:|---:|---:|
+| Salmon | 4.8% | 4.6% | 3.9% | 2.2% |
+| Kallisto | 5.2% | 4.9% | 4.1% | 2.3% |
+| RSEM | 5.5% | 5.5% | 3.9% | 2.8% |
+| Salmon, genes up to 300 bases only | 71% | **19%** | 36% | 47% |
+| Kallisto, genes up to 300 bases only | 72% | **35%** | 51% | 70% |
+
+- **Short genes are found again best from Mimik's reads now.** There are about 31 in each run (14 for RSEM's reads).
+- **Over all genes Mimik stays behind the others,** by 0.7 to 1.6 points against Polyester and by 2.4 to 2.7 against RSEM. Their coverage is smoother than that of real runs (see halves below), and smooth coverage is easier to read.
+- RSEM as a reader was given tables in its own rule, which Mimik followed before as well.
+
+### Time
+
+The reasons to refuse a fragment are now tried from quick to slow, and large ones are capped together. That takes 39 tries for each fragment instead of 123. On one thread, 60,000 pairs take 13.6 s instead of 16.6 s, and the same number of DNA pairs 11.3 s.

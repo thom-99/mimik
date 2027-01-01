@@ -66,7 +66,13 @@ Instead of the transcripts you can give the genome and its annotation. Then each
 mimik rna --reference genome.fa --annotation genes.gtf --expression quant.sf --model novaseq-6000 --reads 10M --output sample
 ```
 
-You get the reads, here 10 million pairs, and `sample.counts.tsv` with the true number of pairs of every transcript. This only works with Illumina models. Read 1 runs against the transcript, as in common stranded libraries. For others, add `--strand unstranded` or `--strand forward`.
+Genes of bacteria often share one RNA with their neighbours. With `--bacteria`, Mimik imitates that. It then needs only the genes, from a GTF or GFF3 file:
+
+```sh
+mimik rna --reference genome.fa --annotation genes.gff --bacteria --expression quant.sf --model novaseq-6000 --reads 10M --output sample
+```
+
+You get the reads, here 10 million pairs, and `sample.counts.tsv` with the true number of pairs of every transcript or gene. This only works with Illumina models. Read 1 runs against the transcript, as in common stranded libraries. For others, add `--strand unstranded` or `--strand forward`.
 
 ## Useful options
 

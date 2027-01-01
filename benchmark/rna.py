@@ -2,7 +2,7 @@
 
     rna.py prepare RUN...    adapters off, expression by Salmon, places of the pairs on the main transcript of each gene
     rna.py learn RUN...      habits of each library: fragment lengths, letters at the ends, GC, place along the transcript, lumps
-    rna.py library           src/rna.json from the habits of all runs that teach
+    rna.py library           src/rna.json from the habits of all runs that teach, also those of bacteria.py
     rna.py simulate RUN BIN  pairs of Mimik from the expression of a run, prepared in the same way
     rna.py judge             are they closer to the run than another real run is? The rule is in reports/RNA.md
 
@@ -245,11 +245,11 @@ def smoothed(insert):
 
 
 def lumps(rest):
-    """Spreads that leave this unevenness in windows of 50 and 400 bases. Fourteen simulations of teaching runs with known spreads left
-    0.052 + 0.464 fine (within 16%) and 0.063 fine + 0.468 wide (within 37%), in variances. The first number comes from the measure itself."""
-    fine = max(0, rest[1] - 0.052) / 0.464
-    wide = max(0, rest[4] - 0.063 * fine) / 0.468
-    return [min(1.0, float(np.sqrt(np.log1p(x)))) for x in (fine, wide)]
+    """Spreads that leave this unevenness in windows of 50 and 400 bases, from simulations of teaching runs with known spreads (variances
+    0, 0.094, 0.245 and 0.672 fine). Large lumps are capped, so the more there are, the less each adds. The first value comes from the measure itself."""
+    fine = np.interp(rest[1], [0.049, 0.120, 0.234, 0.445, 0.97], [0, 0.094, 0.245, 0.672, 1.718])
+    wide = max(0, rest[4] - 0.013 - 0.063 * fine) / 0.6
+    return [float(np.sqrt(np.log1p(x))) for x in (fine, wide)]
 
 
 def one(h, rest):
@@ -266,7 +266,7 @@ def clear(all_):
 def reach(rows, long_=250):
     """What steps alone do to the course along transcripts, [size][part]. It is taken out of the course, or they would count twice."""
     out = np.ones((len(SIZES) + 1, PARTS))
-    n, a, k, b, m = np.array(rows).T[:, :, None]
+    n, a, k, b, m = np.reshape(rows, (-1, 5)).T[:, :, None]
     start = (np.arange(PARTS) + 0.5) / PARTS * (n - long_)
     w = np.where(start < a, k, 1) * np.where(start + long_ > n - b, m, 1)
     for i in range(len(SIZES) + 1):
@@ -280,8 +280,7 @@ def library(all_):
     """The usual library is the mean of all runs: of quantiles for lengths, of logarithms for weights, and the median for what is left and for primers."""
     q = (np.arange(20000) + 0.5) / 20000
     steps = clear(all_)
-    for h in all_:
-        h["places"] = np.reshape(h["places"], (-1, PARTS)) / reach(steps)
+    all_ = [h | {"places": np.reshape(h["places"], (-1, PARTS)) / reach(steps)} for h in all_]
     lengths = np.mean([np.interp(q, np.cumsum(smoothed(h["insert"])), np.arange(LONGEST + 1)) for h in all_], 0)
     mean = lambda x: np.exp(np.mean(np.log(x), 0))
     # Runs with few transcripts of a size count less there.
@@ -353,8 +352,11 @@ def main():
         for run in runs:
             (folder(run) / "habits.json").write_text(json.dumps(habits(folder(run), shares(run))))
     elif task == "library":
-        all_ = [json.loads((folder(r) / "habits.json").read_text()) for r, x in RUNS.items() if x["part"] == "learn"]
-        (ROOT / "src/rna.json").write_text(json.dumps(library(all_), separators=(",", ":")) + "\n")
+        read = lambda home, file: [json.loads((home / "runs" / x["run"] / "habits.json").read_text()) for x in json.loads(file.read_text()) if x["part"] == "learn"]
+        animals = library(read(HOME, ROOT / "benchmark/records/rna.json"))
+        # Wrong letters near primers were measured on human and mouse only.
+        bacteria = library([h | {"primers": animals["usual"]["primers"]} for h in read(HOME / "bac", ROOT / "benchmark/records/rna-bacteria.json")])
+        (ROOT / "src/rna.json").write_text(json.dumps(dict(animals=animals, bacteria=bacteria), separators=(",", ":")) + "\n")
     elif task == "simulate":
         run, program = runs
         x, d, out = RUNS[run], folder(run), folder(run) / "mimik"

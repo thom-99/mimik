@@ -24,10 +24,10 @@ pub struct Rna {
 }
 
 /// Share of neighbours on one RNA, for gaps up to so many bases.
-const JOINED: [(usize, f64); 6] = [(15, 0.95), (60, 0.9), (100, 0.8), (150, 0.6), (250, 0.3), (500, 0.15)];
+const JOINED: [(usize, f64); 6] = [(15, 0.92), (30, 0.85), (60, 0.8), (100, 0.55), (150, 0.45), (500, 0.27)];
 /// Mean length of RNA before the first gene and behind the last.
-const BEFORE: f64 = 40.0;
-const BEHIND: f64 = 60.0;
+const BEFORE: f64 = 50.0;
+const BEHIND: f64 = 70.0;
 
 /// A number from 0 to 1 that belongs to a name.
 fn chance(name: &str, salt: u64) -> f64 {
@@ -119,7 +119,7 @@ mod tests {
             let both = rnas(&genes(&pairs), &[1.0; 4000]).iter().filter(|r| r.genes.len() == 2).count();
             both as f64 / 2000.0
         };
-        assert!((share(10, true) - 0.95).abs() < 0.02 && (share(120, true) - 0.6).abs() < 0.04);
+        assert!((share(10, true) - 0.92).abs() < 0.02 && (share(120, true) - 0.45).abs() < 0.04);
         assert!(share(501, true) == 0.0 && share(10, false) == 0.0);
     }
 

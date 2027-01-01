@@ -23,6 +23,7 @@ Each one explains its commands at the top of the file.
 | `repeats.py`, `copies.py` | Tables of single models: repeats of two letters, molecules read twice |
 | `character.py`, `label.py` | Write into a model how its training runs differ, and where it comes from |
 | `rna.py` | Learns from public RNA-Seq runs how a library is made, and tests `mimik rna` on others |
+| `bacteria.py` | The same for bacteria, where neighbouring genes share an RNA |
 | `calling.py`, `behaviour.py` | Do variant callers make the same mistakes on simulated as on real reads? |
 | `speed.py` | Time, memory and disk of Mimik, ART and CycSim on the same work |
 | `measure.py` | Runs a program, notes what it costs, and checks that it wrote the amount asked for |

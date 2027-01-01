@@ -123,7 +123,7 @@ pub struct Rna {
     /// Length of each read [default: the longest of the model]
     #[arg(long, value_name = "BASES")]
     pub read_length: Option<usize>,
-    /// Mean length of the fragments, 60 to 1000 [default: as usual, about 250]
+    /// Mean length of the fragments, 60 to 1000 [default: as usual, about 250, or 210 with --bacteria]
     #[arg(long, value_name = "BASES", value_parser = clap::value_parser!(u32).range(60..=1000))]
     pub fragment_length: Option<u32>,
     /// Share of reads that are duplicates, 0 to 0.9 [default: as the model]

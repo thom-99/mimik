@@ -440,7 +440,12 @@ fn rna(a: Rna) -> Result<()> {
     if short > 0 {
         rows.push((
             "Left out",
-            format!("{} transcripts shorter than any fragment ({:.1}% of the TPM)", count(short as u64), 100.0 * share),
+            format!(
+                "{} {} shorter than any fragment ({:.1}% of the TPM)",
+                count(short as u64),
+                if bacteria { "RNAs" } else { name },
+                100.0 * share
+            ),
         ))
     }
     rows.extend([("Reads", format!("{}{}", count(reads), if machine.paired { " pairs" } else { "" })), ("Strand", way.1.into())]);
