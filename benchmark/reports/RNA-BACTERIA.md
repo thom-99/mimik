@@ -64,7 +64,7 @@ Operons themselves passed. Without them, no fragment reaches from one gene into 
 
 ## Second round, written on 1 January 2027 at 19:25 before its runs were fetched
 
-- **All 24 runs teach now.** The usual library takes the median of the runs for lumps. Its steps come from the half of the runs in which a usual share of genes has one, as that share goes from 4 to 77%. In the first round the genes of all runs were thrown together, so the extreme runs counted most.
+- **All 24 runs teach now.** The usual library takes the median of the runs for lumps. In the first round the steps came from the genes of all runs together, so the extreme runs counted most, as the share of genes with a step goes from 4 to 77%. Now they come from the half of the runs in which more genes have one: Mimik puts one step on an RNA, and if that carries several genes, it shows in one of them at most. This was settled on the teaching runs. On 12 of them, 22% of Mimik's genes have a step at the start and 18% one at the end, and 25% and 21% of the genes in the median real run.
 - **12 new runs test**, the next ones of the same draw, with the same conditions: again one for each study, laboratory and species, none of which occurred before. They are marked `test` in [rna-bacteria.json](../records/rna-bacteria.json).
 - **Measures, steps and the rule stay as they are.** Both rounds are reported.
-- The commit of the frozen program is added here before the first of these runs is opened.
+- The program is that of commit `e26aafd`, frozen before the first of these runs was opened.
