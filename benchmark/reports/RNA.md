@@ -230,6 +230,15 @@ the few with a clear step, where most of the RNA begins behind the annotated sta
 The step of each transcript with 200 fragments or more was measured in the 28 teaching runs: where it lies, and what share of the molecules reaches beyond it. 37% of transcripts have one at the start that fewer than 35% of the molecules pass, and 31% one at the end. Each transcript in Mimik borrows the steps of a real one of
 similar length. What steps do to the average course is taken out of that, and the lumps were set again, as part of them had been steps. On six teaching runs, 18.4% of Mimik's transcripts now have uneven halves, and 18.5% of the real ones.
 
+On the 12 runs of the second round, no longer a fresh test, the program now does this:
+
+| Closer than another real run in | Length | Letters | Place | Evenness | GC | Halves |
+|---|---:|---:|---:|---:|---:|---:|
+| Before | 8 of 12 | 11 | 11 | 7 | 12 | 6 |
+| Now | 8 of 12 | 12 | 10 | 8 | 12 | 5 |
+
+The median share of transcripts with uneven halves is 17% in these runs, and 18% in Mimik, where it was 7%. Still Mimik is closer than another real run in only 5 of 12. Real runs go from 7 to 54%, and Mimik always writes a usual library, 15 to 23% except in one run with 11 such transcripts.
+
 ## Third round, written on 1 January 2027 at 19:05 before its runs were fetched
 
 The second round was meant to be the last. But since then Mimik has changed in what the test measures: short transcripts, true starts and ends, and lumps. So it needs runs that nobody has looked at.
