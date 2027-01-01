@@ -226,6 +226,8 @@ On four runs (SRR34016256, SRR24911581, SRR36737814, SRR34761023), Salmon and Ka
 
 The reasons to refuse a fragment are now tried from quick to slow, and large ones are capped together. That takes 39 tries for each fragment instead of 123. On one thread, 60,000 pairs take 13.6 s instead of 16.6 s, and the same number of DNA pairs 11.3 s.
 
+A million pairs with 6 threads, laptop on mains and otherwise idle, two turns each: 31 and 34 seconds now, 41 and 40 with the program of the second round, and 27 for as many DNA pairs. With one thread it is 129 seconds. One and six threads write the same files.
+
 ### RNA that starts late or ends early
 
 In the 12 runs of the second round, 17% of transcripts have two halves whose numbers of fragments differ by more than a factor of 2 (of those with 100 fragments or more and 1,000 bases or more). In Mimik it was 7%, in Polyester and RSEM 2%. The typical transcript was already right. What was missing are

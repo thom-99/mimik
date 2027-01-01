@@ -138,7 +138,7 @@ The annotation needs one line for each gene, with its `gene_id` or `locus_tag`, 
 
 **What it does not do.** All reads come from the transcripts you give. Real runs also hold reads of introns, of ribosomal RNA, of genes nobody annotated and of poly-A tails. Mimik writes none of them. Transcripts below 300 bases get somewhat too few reads (0.5 to 0.7 times as many as in real runs, over 12 runs), as the average library has few fragments that short. With the mean fragment length of the run it is 0.7 to 1.3 times. There is no RNA mode for long reads, single cells or UMIs, and `mimik train` does not learn from RNA.
 
-**Time and memory.** A million pairs of 151 bases took 48 seconds with 6 threads of a laptop, and 163 seconds with one. The same number of DNA pairs took 36 seconds with 6. Mimik needed 0.6 GB with the transcripts of GENCODE, and 3.5 GB with the human genome and its GTF.
+**Time and memory.** A million pairs of 151 bases took 32 seconds with 6 threads of a laptop, and 129 seconds with one. The same number of DNA pairs took 27 seconds with 6. Mimik needed 0.6 GB with the transcripts of GENCODE, and 3.5 GB with the human genome and its GTF.
 
 ## Training on your own reads
 
