@@ -24,7 +24,9 @@ PARTS, SIZES = 20, [1000, 2000, 4000, 8000]
 BEFORE, AROUND = 8, 20
 LONGEST = 1000
 PRIMER = 6
+CLEAR = 0.35
 WINDOWS = [25, 50, 100, 200, 400, 800]
+STEPS = np.array([0, 25, 50, 75, 100, 150, 200, 300, 400, 600, 900, 1300, 1900, 2800, 4000])
 CODE = np.full(256, 4, np.int8)
 CODE[[65, 67, 71, 84]] = range(4)
 
@@ -170,7 +172,40 @@ def habits(folder, shares):
         gc[:low], gc[high:] = gc[low], gc[high]
         gc /= gc[int(np.average(np.arange(101), weights=curve))]
     return dict(insert=insert.tolist(), gc=gc.tolist(), ends=[e.ravel().tolist() for e in ends], places=profile.ravel().tolist(),
-                transcripts=(count - 1).sum(1).tolist(), left=left(data, ends, gc, profile, rng.choice(long_, 12)), primers=data.primers, along=data.along)
+                transcripts=(count - 1).sum(1).tolist(), left=left(data, ends, gc, profile, rng.choice(long_, 12)), primers=data.primers, along=data.along, borders=borders(data))
+
+
+def borders(data, most=300, gain=8.0):
+    """RNA often starts later or ends earlier than annotated, which shows as a step in the counts of fragments. For each transcript its length,
+    how far from its start the step lies and what share of the molecules reaches beyond it, and the same from its end. Without a step 0 and 1.
+    The counts are held against the usual course along transcripts of this run, and a step must be worth `gain` in log likelihood."""
+    n = np.bincount(data.places[:, 0], minlength=len(data.size))
+    cut, rows, out = np.append(0, np.cumsum(n)), [], []
+    for i in np.flatnonzero((n >= 200) & (data.size >= 600)):
+        p = data.places[cut[i] : cut[i + 1]]
+        p = p[data.rng.permutation(len(p))[:most]]
+        rows.append((int(data.size[i]), p[:, 1], data.size[i] - p[:, 1] - p[:, 2], p[:, 2].mean()))
+    if len(rows) < 50:
+        return out
+    parts = np.array([np.histogram(start / (long_ - f), PARTS, (0, 1))[0] + 0.5 for long_, start, _, f in rows])
+    usual = np.median(parts / parts.sum(1, keepdims=True), 0)
+    usual = np.append(0, np.cumsum(usual / usual.sum()))
+    for long_, start, end, f in rows:
+        share = lambda x: np.interp(x / (long_ - f), np.arange(PARTS + 1) / PARTS, usual)
+        best, steps = (0, 0, 1, 0, 1), STEPS[STEPS < 0.7 * long_]
+        for a in steps:
+            for b in steps[long_ - a - steps >= max(0.25 * long_, 1.2 * f)]:
+                before, behind = (start < a).sum(), ((end < b) & (start >= a)).sum()
+                x, y, inside = share(a), 1 - share(long_ - f - b), len(start) - before - behind
+                if 1 - x - y < 0.05 or inside < 5:
+                    continue
+                level = inside / (1 - x - y)
+                k, m = min(1, before / (x * level)) if a else 1, min(1, behind / (y * level)) if b else 1
+                worth = before * np.log(max(k, 1e-3)) + behind * np.log(max(m, 1e-3)) - len(start) * np.log(k * x + 1 - x - y + m * y) - gain * ((k < 1) + (m < 1))
+                if worth > best[0]:
+                    best = (worth, int(a), float(k), int(b), float(m))
+        out.append([long_, *best[1:]])
+    return out
 
 
 def left(data, ends, gc, profile, sizes):
@@ -222,9 +257,31 @@ def one(h, rest):
     return dict(insert=rounded(w / w.max()), gc=rounded(h["gc"]), ends=[rounded(e) for e in h["ends"]], places=rounded(h["places"]), lumps=rounded(lumps(rest)), primers=[rounded(p) for p in h["primers"]])
 
 
+def clear(all_):
+    """The steps of all runs by length of the transcript. Small ones also come from lumps, which have their own number. A third is enough."""
+    rows = [[n, a if k < CLEAR else 0, k if k < CLEAR else 1, b if m < CLEAR else 0, m if m < CLEAR else 1] for h in all_ for n, a, k, b, m in h["borders"]]
+    return sorted(rows)[::3]
+
+
+def reach(rows, long_=250):
+    """What steps alone do to the course along transcripts, [size][part]. It is taken out of the course, or they would count twice."""
+    out = np.ones((len(SIZES) + 1, PARTS))
+    n, a, k, b, m = np.array(rows).T[:, :, None]
+    start = (np.arange(PARTS) + 0.5) / PARTS * (n - long_)
+    w = np.where(start < a, k, 1) * np.where(start + long_ > n - b, m, 1)
+    for i in range(len(SIZES) + 1):
+        some = w[(np.searchsorted(SIZES, n[:, 0]) == i) & (w.sum(1) > 0)]
+        if len(some) >= 50:
+            out[i] = (some / some.mean(1, keepdims=True)).mean(0)
+    return out
+
+
 def library(all_):
     """The usual library is the mean of all runs: of quantiles for lengths, of logarithms for weights, and the median for what is left and for primers."""
     q = (np.arange(20000) + 0.5) / 20000
+    steps = clear(all_)
+    for h in all_:
+        h["places"] = np.reshape(h["places"], (-1, PARTS)) / reach(steps)
     lengths = np.mean([np.interp(q, np.cumsum(smoothed(h["insert"])), np.arange(LONGEST + 1)) for h in all_], 0)
     mean = lambda x: np.exp(np.mean(np.log(x), 0))
     # Runs with few transcripts of a size count less there.
@@ -232,7 +289,7 @@ def library(all_):
     places = [np.average([np.reshape(h["places"], (-1, PARTS))[i] for h in all_], axis=0, weights=trust[:, i]) for i in range(len(SIZES) + 1)]
     usual = dict(insert=np.bincount(np.rint(lengths).astype(int), minlength=LONGEST + 1), gc=mean([h["gc"] for h in all_]),
                  ends=[mean([h["ends"][i] for h in all_]) for i in (0, 1)], places=places, primers=np.median([h["primers"] for h in all_], 0))
-    return dict(usual=one(usual, np.median([h["left"] for h in all_], 0)), runs=[one(h, h["left"]) for h in all_])
+    return dict(usual=one(usual, np.median([h["left"] for h in all_], 0)), runs=[one(h, h["left"]) for h in all_], borders=[rounded(x) for x in steps])
 
 
 def measures(folder, reads, shares, seqs):

@@ -4,12 +4,13 @@
 use crate::engine::{Genome, Place};
 use crate::fasta::{self, complement, gc_percent, Contig};
 use crate::illumina::cuts;
+use crate::operon::{self, Gene};
 use crate::problem::Problem;
 use crate::rng::Rng;
 use crate::uneven::{mix, normal};
 use crate::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 use std::io::{BufRead, Write};
 use std::path::Path;
 
@@ -49,6 +50,14 @@ impl Origin {
     }
 }
 
+/// Genes of bacteria with their TPM, which of them each RNA touches, and how many RNAs carry several.
+struct Operons {
+    genes: Vec<Gene>,
+    tpm: Vec<f64>,
+    on: Vec<Vec<usize>>,
+    several: usize,
+}
+
 /// All transcripts of a job. Those that are not expressed keep their length and lose their bases.
 pub struct Transcripts {
     pub contigs: Vec<Contig>,
@@ -59,11 +68,12 @@ pub struct Transcripts {
     /// From an annotation only.
     pub genes: Vec<String>,
     origins: Vec<Origin>,
+    operons: Option<Operons>,
 }
 
 impl Transcripts {
     /// Reads the sequences of the transcripts themselves.
-    pub fn listed(path: &Path, expression: &Path) -> Result<Self> {
+    pub fn given(path: &Path, expression: &Path) -> Result<Self> {
         let mut contigs = fasta::named(path, "transcriptome")?;
         let mut names = HashMap::new();
         for (i, c) in contigs.iter().enumerate() {
@@ -73,66 +83,44 @@ impl Transcripts {
         for (i, c) in contigs.iter().enumerate() {
             names.entry(short(&c.name).into()).or_insert(i);
         }
-        let (tpm, rsem) = abundance(expression, &names, contigs.len(), path)?;
+        let (tpm, rsem) = abundance(expression, &[], &names, contigs.len(), path)?;
         let lengths = contigs.iter().map(|c| c.seq.len()).collect();
         for (c, _) in contigs.iter_mut().zip(&tpm).filter(|x| *x.1 == 0.0) {
             *c = Contig::new(std::mem::take(&mut c.name), Vec::new())
         }
-        Ok(Transcripts { contigs, lengths, tpm, rsem, genes: Vec::new(), origins: Vec::new() })
+        Ok(Transcripts { contigs, lengths, tpm, rsem, genes: Vec::new(), origins: Vec::new(), operons: None })
     }
 
     /// Puts transcripts together from the exons of an annotation.
     pub fn annotated(reference: &Path, annotation: &Path, expression: &Path) -> Result<Self> {
         let (mut ids, mut genes, mut origins, mut names) = (Vec::new(), Vec::new(), Vec::<Origin>::new(), HashMap::new());
-        let (mut input, mut line, mut number) = (fasta::open(annotation, "annotation")?, String::new(), 0);
-        let wrong = |number: usize, why: &str| {
-            Problem::new("Cannot read the annotation")
-                .file(annotation)
-                .fact("Line", number)
-                .cause(why)
-                .advice("Use a GTF file, plain or gzip, with the transcript_id of every exon.")
-        };
-        while {
-            line.clear();
-            number += 1;
-            input.read_line(&mut line).map_err(|e| wrong(number, &e.to_string()))? > 0
-        } {
-            if line.starts_with('#') || line.trim().is_empty() {
-                continue;
+        let advice = "Use a GTF file, plain or gzip, with the transcript_id of every exon.";
+        let number = lines(annotation, advice, |x| {
+            if x.kind != "exon" {
+                return Ok(());
             }
-            let x: Vec<&str> = line.trim_end().split('\t').collect();
-            let [contig, _, "exon", from, to, _, strand, _, about] = x[..] else {
-                if x.len() != 9 {
-                    return Err(wrong(number, "it does not have nine columns").into());
-                }
-                continue;
+            let Some(id) = tag(x.about, "transcript_id").filter(|x| !x.is_empty()) else {
+                return Err("the exon has no transcript_id. GFF3 files cannot be used".into());
             };
-            let Some(id) = tag(about, "transcript_id").filter(|x| !x.is_empty()) else {
-                return Err(wrong(number, "the exon has no transcript_id. GFF3 files cannot be used").into());
-            };
-            let (Ok(from), Ok(to), true) = (from.parse::<usize>(), to.parse::<usize>(), ["+", "-"].contains(&strand)) else {
-                return Err(wrong(number, "place or strand of the exon is invalid").into());
-            };
-            if from == 0 || to < from {
-                return Err(wrong(number, "the exon ends before it starts").into());
-            }
+            let (from, to, plus) = x.place()?;
             let i = *names.entry(id.to_string()).or_insert_with(|| {
                 ids.push(id.to_string());
-                genes.push(tag(about, "gene_id").unwrap_or("").to_string());
-                origins.push(Origin { contig: contig.into(), plus: strand == "+", exons: Vec::new() });
+                genes.push(tag(x.about, "gene_id").unwrap_or("").to_string());
+                origins.push(Origin { contig: x.contig.into(), plus, exons: Vec::new() });
                 ids.len() - 1
             });
-            if origins[i].contig != contig || origins[i].plus != (strand == "+") {
-                return Err(wrong(number, &format!("the exons of {id} lie on different sequences or strands")).into());
+            if origins[i].contig != x.contig || origins[i].plus != plus {
+                return Err(format!("the exons of {id} lie on different sequences or strands"));
             }
             // Ensembl keeps the version apart, while the names in its FASTA files have it.
-            if let (0, Some(v)) = (origins[i].exons.len(), tag(about, "transcript_version")) {
+            if let (0, Some(v)) = (origins[i].exons.len(), tag(x.about, "transcript_version")) {
                 names.entry(format!("{id}.{v}")).or_insert(i);
             }
-            origins[i].exons.push((from - 1, to));
-        }
+            origins[i].exons.push((from, to));
+            Ok(())
+        })?;
         if ids.is_empty() {
-            return Err(wrong(number - 1, "it holds no exon").into());
+            return Err(wrong_line(annotation, number, "it holds no exon", advice).into());
         }
         for (o, id) in origins.iter_mut().zip(&ids) {
             o.exons.sort_unstable();
@@ -144,54 +132,187 @@ impl Transcripts {
                     .into());
             }
         }
-        let (tpm, rsem) = abundance(expression, &names, ids.len(), annotation)?;
-        let genome = fasta::read(reference)?;
-        let found: HashMap<&str, &Contig> = genome.iter().map(|c| (&c.name[..], c)).collect();
-        let mut contigs = Vec::with_capacity(ids.len());
-        for ((id, o), &tpm) in ids.into_iter().zip(&origins).zip(&tpm) {
-            let mut seq = Vec::new();
-            if tpm > 0.0 {
-                let end = o.exons.last().map_or(0, |e| e.1);
-                let Some(c) = found.get(&o.contig[..]).filter(|c| c.seq.len() >= end) else {
-                    let why = match found.get(&o.contig[..]) {
-                        Some(c) => format!("{} has {} bases, but an exon ends at {end}", c.name, c.seq.len()),
-                        None => format!("it has no sequence {}, but for example {}", o.contig, genome[0].name),
-                    };
-                    return Err(Problem::new("The annotation does not fit the reference")
-                        .file(reference)
-                        .fact("Transcript", id)
-                        .cause(why)
-                        .advice("Use the genome that the annotation was made for.")
-                        .into());
-                };
-                o.exons.iter().for_each(|&(a, b)| seq.extend_from_slice(&c.seq[a..b]));
-                if !o.plus {
-                    seq.reverse();
-                    seq.iter_mut().for_each(|b| *b = complement(*b))
-                }
-            }
-            contigs.push(Contig::new(id, seq))
-        }
-        Ok(Transcripts { contigs, lengths: origins.iter().map(Origin::len).collect(), tpm, rsem, genes, origins })
+        let (tpm, rsem) = abundance(expression, &[], &names, ids.len(), annotation)?;
+        let contigs = spliced(reference, &fasta::read(reference)?, ids, &origins, &tpm)?;
+        Ok(Transcripts { contigs, lengths: origins.iter().map(Origin::len).collect(), tpm, rsem, genes, origins, operons: None })
     }
 
-    pub fn expressed(&self) -> usize {
-        self.tpm.iter().filter(|&&x| x > 0.0).count()
+    /// RNAs of bacteria, from the genes of an annotation. Neighbours often share one, see `operon`.
+    pub fn bacterial(reference: &Path, annotation: &Path, expression: &Path) -> Result<Self> {
+        let (mut genes, mut names) = (Vec::<Gene>::new(), HashMap::new());
+        let advice = "Use a GTF or GFF3 file, plain or gzip, with the gene_id or locus_tag of each gene.";
+        let number = lines(annotation, advice, |x| {
+            let Some(name) = gene_name(x.about) else { return Ok(()) };
+            // The gene comes first. Further lines hold its parts, or what lies beyond the start of a circle.
+            if let Entry::Vacant(new) = names.entry(name.to_string()) {
+                let (start, end, plus) = x.place()?;
+                new.insert(genes.len());
+                genes.push(Gene { name: name.into(), contig: x.contig.into(), plus, start, end })
+            }
+            Ok(())
+        })?;
+        if genes.is_empty() {
+            return Err(wrong_line(annotation, number, "it names no gene", advice).into());
+        }
+        let (given, rsem) = abundance(expression, &["gene_id"], &names, genes.len(), annotation)?;
+        let genome = fasta::read(reference)?;
+        let sizes: HashMap<&str, usize> = genome.iter().map(|c| (&c.name[..], c.seq.len())).collect();
+        // A gene across the start of a circular genome ends with the sequence.
+        for g in &mut genes {
+            g.end = sizes.get(&g.contig[..]).map_or(g.end, |&n| if g.start < n { g.end.min(n) } else { g.end })
+        }
+        let rnas = operon::rnas(&genes, &given);
+        let (mut ids, mut origins, mut tpm) = (Vec::new(), Vec::new(), Vec::new());
+        for r in &rnas {
+            let (first, last) = (&genes[r.genes[0]], &genes[r.genes[r.genes.len() - 1]]);
+            let end = sizes.get(&first.contig[..]).map_or(r.end, |&n| r.end.min(n.max(last.end)));
+            ids.push(match r.genes.len() {
+                1 => first.name.clone(),
+                _ if first.plus => format!("{}..{}", first.name, last.name),
+                _ => format!("{}..{}", last.name, first.name),
+            });
+            origins.push(Origin { contig: first.contig.clone(), plus: first.plus, exons: vec![(r.start, end)] });
+            tpm.push(r.tpm)
+        }
+        let (several, on) = (rnas.iter().filter(|r| r.genes.len() > 1).count(), operon::touched(&genes, &rnas));
+        let contigs = spliced(reference, &genome, ids, &origins, &tpm)?;
+        let lengths = origins.iter().map(Origin::len).collect();
+        Ok(Transcripts {
+            contigs,
+            lengths,
+            tpm,
+            rsem,
+            genes: Vec::new(),
+            origins,
+            operons: Some(Operons { genes, tpm: given, on, several }),
+        })
+    }
+
+    /// Adds everything that these bases of a transcript are counted for: the transcript, or the genes of bacteria they touch.
+    pub fn touched(&self, transcript: usize, start: usize, size: usize, out: &mut Vec<u32>) {
+        let Some(x) = &self.operons else { return out.push(transcript as u32) };
+        let (a, b) = self.origins[transcript].places(start, start + size)[0];
+        out.extend(x.on[transcript].iter().filter(|&&i| x.genes[i].start < b && a < x.genes[i].end).map(|&i| i as u32))
+    }
+
+    /// Number of RNAs that carry several genes, and of all, for bacteria only.
+    pub fn shared(&self) -> Option<(usize, usize)> {
+        self.operons.as_ref().map(|x| (x.several, x.on.len()))
+    }
+
+    /// Lines of the annotation or the transcriptome that the table of counts has, and how many of them are expressed.
+    pub fn listed(&self) -> (usize, usize) {
+        let tpm = self.operons.as_ref().map_or(&self.tpm, |x| &x.tpm);
+        (tpm.len(), tpm.iter().filter(|&&x| x > 0.0).count())
     }
 
     /// Table of the fragments that every transcript gave.
     pub fn counts(&self, counts: &[u64], out: &mut impl Write) -> std::io::Result<()> {
+        let count = |i: usize| counts.get(i).unwrap_or(&0);
+        if let Some(x) = &self.operons {
+            writeln!(out, "gene_id\tlength\ttpm\tcount")?;
+            for (i, (g, tpm)) in x.genes.iter().zip(&x.tpm).enumerate() {
+                writeln!(out, "{}\t{}\t{tpm}\t{}", g.name, g.end - g.start, count(i))?
+            }
+            return Ok(());
+        }
         let gene = |i: usize| self.genes.get(i).map_or(String::new(), |g| format!("\t{g}"));
         writeln!(out, "transcript_id{}\tlength\ttpm\tcount", if self.genes.is_empty() { "" } else { "\tgene_id" })?;
         for (i, c) in self.contigs.iter().enumerate() {
-            let n = counts.get(i).unwrap_or(&0);
-            writeln!(out, "{}{}\t{}\t{}\t{n}", c.name, gene(i), self.lengths[i], self.tpm[i])?
+            writeln!(out, "{}{}\t{}\t{}\t{}", c.name, gene(i), self.lengths[i], self.tpm[i], count(i))?
         }
         Ok(())
     }
 }
 
 /// Value of an attribute of a GTF line.
+/// A line of an annotation.
+struct Line<'a> {
+    contig: &'a str,
+    kind: &'a str,
+    about: &'a str,
+    rest: [&'a str; 3],
+}
+
+impl Line<'_> {
+    /// The base before the first, the last one, and whether it lies on the plus strand.
+    fn place(&self) -> std::result::Result<(usize, usize, bool), String> {
+        let [from, to, strand] = self.rest;
+        let (Ok(from), Ok(to), true) = (from.parse::<usize>(), to.parse::<usize>(), ["+", "-"].contains(&strand)) else {
+            return Err(format!("place or strand of the {} is invalid", self.kind));
+        };
+        if from == 0 || to < from {
+            return Err(format!("the {} ends before it starts", self.kind));
+        }
+        Ok((from - 1, to, strand == "+"))
+    }
+}
+
+fn wrong_line(path: &Path, number: usize, why: &str, advice: &str) -> Problem {
+    Problem::new("Cannot read the annotation").file(path).fact("Line", number).cause(why).advice(advice)
+}
+
+/// Hands on every line of an annotation, and gives the number of lines.
+fn lines(path: &Path, advice: &str, mut take: impl FnMut(Line) -> std::result::Result<(), String>) -> Result<usize> {
+    let (mut input, mut line, mut number) = (fasta::open(path, "annotation")?, String::new(), 0);
+    let wrong = |number: usize, why: &str| wrong_line(path, number, why, advice);
+    while {
+        line.clear();
+        number += 1;
+        input.read_line(&mut line).map_err(|e| wrong(number, &e.to_string()))? > 0
+    } {
+        // Sequences may follow the genes.
+        if line.starts_with("##FASTA") {
+            break;
+        }
+        if line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        let [contig, _, kind, from, to, _, strand, _, about] = line.trim_end().split('\t').collect::<Vec<_>>()[..] else {
+            return Err(wrong(number, "it does not have nine columns").into());
+        };
+        take(Line { contig, kind, about, rest: [from, to, strand] }).map_err(|why| wrong(number, &why))?
+    }
+    Ok(number - 1)
+}
+
+/// Letters of each expressed transcript, from the genome.
+fn spliced(reference: &Path, genome: &[Contig], ids: Vec<String>, origins: &[Origin], tpm: &[f64]) -> Result<Vec<Contig>> {
+    let found: HashMap<&str, &Contig> = genome.iter().map(|c| (&c.name[..], c)).collect();
+    let mut contigs = Vec::with_capacity(ids.len());
+    for ((id, o), &tpm) in ids.into_iter().zip(origins).zip(tpm) {
+        let mut seq = Vec::new();
+        if tpm > 0.0 {
+            let end = o.exons.last().map_or(0, |e| e.1);
+            let Some(c) = found.get(&o.contig[..]).filter(|c| c.seq.len() >= end) else {
+                let why = match found.get(&o.contig[..]) {
+                    Some(c) => format!("{} has {} bases, but an exon ends at {end}", c.name, c.seq.len()),
+                    None => format!("it has no sequence {}, but for example {}", o.contig, genome[0].name),
+                };
+                return Err(Problem::new("The annotation does not fit the reference")
+                    .file(reference)
+                    .fact("Transcript", id)
+                    .cause(why)
+                    .advice("Use the genome that the annotation was made for.")
+                    .into());
+            };
+            o.exons.iter().for_each(|&(a, b)| seq.extend_from_slice(&c.seq[a..b]));
+            if !o.plus {
+                seq.reverse();
+                seq.iter_mut().for_each(|b| *b = complement(*b))
+            }
+        }
+        contigs.push(Contig::new(id, seq))
+    }
+    Ok(contigs)
+}
+
+/// The gene_id or locus_tag, as GTF or GFF3 writes it.
+fn gene_name(about: &str) -> Option<&str> {
+    let gff = |name: &str| about.split(';').find_map(|x| x.trim().strip_prefix(name)?.strip_prefix('='));
+    tag(about, "gene_id").or_else(|| gff("gene_id")).or_else(|| gff("locus_tag")).filter(|x| !x.is_empty())
+}
+
 fn tag<'a>(about: &'a str, name: &str) -> Option<&'a str> {
     about.split(';').find_map(|x| x.trim().strip_prefix(name)?.strip_prefix(' ')).map(|x| x.trim().trim_matches('"'))
 }
@@ -202,7 +323,13 @@ fn short(name: &str) -> &str {
 
 /// TPM of every transcript, from a table of Salmon, Kallisto, RSEM or the user, and whether it is from RSEM. Transcripts
 /// that the table lacks have none.
-fn abundance(path: &Path, names: &HashMap<String, usize>, n: usize, transcripts: &Path) -> Result<(Vec<f64>, bool)> {
+fn abundance(
+    path: &Path,
+    genes: &[&str],
+    names: &HashMap<String, usize>,
+    n: usize,
+    transcripts: &Path,
+) -> Result<(Vec<f64>, bool)> {
     let mut input = fasta::open(path, "expression table")?;
     let wrong = |number: usize, why: String| {
         Problem::new("Cannot read the expression table").file(path).fact("Line", number).cause(why).advice(
@@ -213,7 +340,8 @@ fn abundance(path: &Path, names: &HashMap<String, usize>, n: usize, transcripts:
     input.read_line(&mut line).map_err(|e| wrong(1, e.to_string()))?;
     let head: Vec<&str> = line.trim_end().split('\t').collect();
     let column = |names: &[&str]| head.iter().position(|h| names.contains(h));
-    let (Some(id), Some(tpm)) = (column(&["Name", "target_id", "transcript_id"]), column(&["TPM", "tpm"])) else {
+    let (Some(id), Some(tpm)) = (column(&[&["Name", "target_id", "transcript_id"], genes].concat()), column(&["TPM", "tpm"]))
+    else {
         let why = if head.contains(&"gene_id") {
             "it holds genes and not transcripts"
         } else {
@@ -285,6 +413,9 @@ pub struct Library {
     pub lumps: [f32; 2],
     /// Chance of a wrong letter in the first bases from either end, see `Rna::prime`.
     pub primers: [Vec<f32>; 2],
+    /// Steps of real transcripts by their length, see `border`. All libraries share them.
+    #[serde(default)]
+    pub borders: Vec<[f32; 5]>,
 }
 
 /// Some stretches of a transcript give more fragments than others for reasons that are not known. A standard normal value
@@ -307,16 +438,40 @@ fn lump(seq: &[u8], at: usize, long: usize, salt: u64) -> f64 {
 struct Libraries {
     usual: Library,
     runs: Vec<Library>,
+    borders: Vec<[f32; 5]>,
+}
+
+/// Learned from human and mouse, and from bacteria.
+#[derive(Deserialize)]
+struct Kingdoms {
+    animals: Libraries,
+    bacteria: Libraries,
 }
 
 impl Library {
     /// The usual one, or with a seed that of a single run.
-    pub fn new(run: Option<u64>) -> Self {
-        let mut all: Libraries = serde_json::from_str(include_str!("rna.json")).expect("a sound file");
-        match run {
+    pub fn new(run: Option<u64>, bacteria: bool) -> Self {
+        let all: Kingdoms = serde_json::from_str(include_str!("rna.json")).expect("a sound file");
+        let mut all = if bacteria { all.bacteria } else { all.animals };
+        let library = match run {
             Some(seed) => all.runs.swap_remove(Rng::new(!seed, 7).below(all.runs.len())),
             None => all.usual,
+        };
+        Library { borders: all.borders, ..library }
+    }
+
+    /// RNA often starts later or ends earlier than annotated. Each transcript borrows this from one of the hundred real ones
+    /// that are nearest in length, and its letters decide from which. Gives the place before which only a share of the
+    /// molecules is there, this share, and the same for the end. Nothing is known of transcripts below 600 bases.
+    fn border(&self, seq: &[u8]) -> Border {
+        let (n, all) = (seq.len(), &self.borders);
+        if n < 600 || all.len() < 100 {
+            return Border { start: 0, before: 1.0, end: n, behind: 1.0 };
         }
+        let near = all.partition_point(|x| x[0] < n as f32).saturating_sub(50).min(all.len() - 100);
+        let pick = seq.iter().fold(0, |x, &b| mix(x ^ b as u64)) % 100;
+        let [_, start, before, end, behind] = all[near + pick as usize].map(|x| x as f64);
+        Border { start: start as usize, before, end: n.saturating_sub(end as usize), behind }
     }
 
     /// Fragments that a transcript of `n` bases offers. Longer ones offer more. All lengths of fragments count as often as
@@ -344,6 +499,21 @@ impl Library {
     }
 }
 
+/// See `Library::border`.
+struct Border {
+    start: usize,
+    before: f64,
+    end: usize,
+    behind: f64,
+}
+
+impl Border {
+    fn keeps(&self, from: usize, to: usize, rng: &mut Rng) -> bool {
+        let chance = if from < self.start { self.before } else { 1.0 } * if to > self.end { self.behind } else { 1.0 };
+        chance >= 1.0 || rng.unit() < chance
+    }
+}
+
 /// Everything that fragments of RNA are drawn from.
 pub struct Rna<'a> {
     pub transcripts: &'a Transcripts,
@@ -352,6 +522,7 @@ pub struct Rna<'a> {
     pub genome: Genome<'a>,
     /// Running sum of the weights of fragment lengths.
     insert: Vec<f64>,
+    borders: Vec<Border>,
 }
 
 impl<'a> Rna<'a> {
@@ -369,7 +540,8 @@ impl<'a> Rna<'a> {
         }
         let mut insert = Vec::with_capacity(library.insert.len());
         library.insert.iter().for_each(|&x| insert.push(insert.last().unwrap_or(&0.0) + x as f64));
-        Ok(Rna { transcripts, library, strand, genome, insert })
+        let borders = transcripts.contigs.iter().map(|c| library.border(&c.seq)).collect();
+        Ok(Rna { transcripts, library, strand, genome, insert, borders })
     }
 
     /// Expressed transcripts that give no fragment, and their share of all molecules.
@@ -400,13 +572,22 @@ impl<'a> Rna<'a> {
                 }
             };
             let row = &l.places[SIZES.partition_point(|&n| n < place.len) * PARTS..][..PARTS];
-            let mut x = rng.unit() * row.iter().map(|&w| w as f64).sum::<f64>();
-            let part = row.iter().position(|&w| {
-                x -= w as f64;
-                x < 0.0
-            });
-            let along = (part.unwrap_or(PARTS - 1) as f64 + rng.unit()) / PARTS as f64;
-            let start = place.start + ((along * (place.len - size + 1) as f64) as usize).min(place.len - size);
+            let sum: f64 = row.iter().map(|&w| w as f64).sum();
+            let border = &self.borders[place.key as usize];
+            let mut start = 0;
+            // Missing ends move fragments within a transcript and take none away, so that it keeps its share of the reads.
+            for _ in 0..50 {
+                let mut x = rng.unit() * sum;
+                let part = row.iter().position(|&w| {
+                    x -= w as f64;
+                    x < 0.0
+                });
+                let along = (part.unwrap_or(PARTS - 1) as f64 + rng.unit()) / PARTS as f64;
+                start = place.start + ((along * (place.len - size + 1) as f64) as usize).min(place.len - size);
+                if border.keeps(start, start + size, rng) {
+                    break;
+                }
+            }
             let seq = &place.contig.seq;
             found = Some((place, start, size));
             // From quick to slow. Most are refused before the slow parts, which can only raise the weight so much.
@@ -478,6 +659,7 @@ mod tests {
             places: vec![1.0; PARTS * (SIZES.len() + 1)],
             lumps: [0.0; 2],
             primers: [Vec::new(), Vec::new()],
+            borders: Vec::new(),
         }
     }
 
@@ -486,7 +668,7 @@ mod tests {
         let mut seq = |n: usize| (0..n).map(|_| b"ACGT"[rng.below(4)]).collect::<Vec<u8>>();
         let contigs = sizes.iter().enumerate().map(|(i, &n)| Contig::new(format!("t{i}"), seq(n))).collect();
         let (lengths, tpm) = (sizes.to_vec(), tpm.to_vec());
-        Transcripts { contigs, lengths, tpm, rsem: false, genes: Vec::new(), origins: Vec::new() }
+        Transcripts { contigs, lengths, tpm, rsem: false, genes: Vec::new(), origins: Vec::new(), operons: None }
     }
 
     #[test]
@@ -532,7 +714,7 @@ mod tests {
             [("Name\tLength\tEffectiveLength\tTPM", false), ("transcript_id\tlength\teffective_length\tTPM", true)]
         {
             std::fs::write(&path, format!("{head}\na\t9\t8\t5\n")).unwrap();
-            assert_eq!(abundance(&path, &HashMap::from([("a".into(), 0)]), 1, &path).unwrap(), (vec![5.0], rsem));
+            assert_eq!(abundance(&path, &[], &HashMap::from([("a".into(), 0)]), 1, &path).unwrap(), (vec![5.0], rsem));
         }
         std::fs::remove_file(&path).unwrap();
     }
@@ -541,7 +723,7 @@ mod tests {
     fn fragments_take_the_length_asked_for() {
         let t = some(&[5000], &[1.0]);
         for wanted in [60.0, 180.0, 1000.0] {
-            let mut library = Library::new(None);
+            let mut library = Library::new(None, false);
             library.stretch(wanted);
             let rna = Rna::new(&t, Library { insert: library.insert, ..even(0..1) }, Strand::Forward).unwrap();
             let mut rng = Rng::new(3, 1);
@@ -579,6 +761,28 @@ mod tests {
         library.lumps = [0.6, 0.0];
         let wide = spread(library).2;
         assert!(wide > 2.0 * narrow, "{narrow} {wide}");
+    }
+
+    #[test]
+    fn missing_ends_move_fragments_within_the_transcript() {
+        let t = some(&[2000, 1999], &[1.0; 2]);
+        // Only a tenth of the molecules reaches the first 500 bases, and a fifth the last 400.
+        let mut library = even(100..101);
+        library.borders = vec![[1999.5, 500.0, 0.1, 400.0, 0.2]; 100];
+        let mut rna = Rna::new(&t, library, Strand::Forward).unwrap();
+        // The second transcript is whole.
+        rna.borders[1] = Border { start: 0, before: 1.0, end: 1999, behind: 1.0 };
+        let (mut rng, mut seen, mut first) = (Rng::new(5, 1), [0f64; 3], 0.0);
+        for _ in 0..60_000 {
+            let (place, start, ..) = rna.fragment(&mut rng);
+            if place.key == 0 {
+                first += 1.0;
+                seen[(start >= 500) as usize + (start > 1500) as usize] += 1.0
+            }
+        }
+        let level = seen[1] / 1001.0;
+        assert!((first / 30_000.0 - 1.0f64).abs() < 0.02, "{first}");
+        assert!((seen[0] / 500.0 / level - 0.1).abs() < 0.01 && (seen[2] / 400.0 / level - 0.2).abs() < 0.02, "{seen:?}");
     }
 
     #[test]
@@ -625,8 +829,8 @@ mod tests {
 
     #[test]
     fn built_in_libraries_are_sound() {
-        for run in [None].into_iter().chain((0..40).map(Some)) {
-            let l = Library::new(run);
+        for (run, bacteria) in [None].into_iter().chain((0..40).map(Some)).flat_map(|x| [(x, false), (x, true)]) {
+            let l = Library::new(run, bacteria);
             assert!(
                 l.gc.len() == 101
                     && l.places.len() == PARTS * (SIZES.len() + 1)

@@ -378,6 +378,7 @@ fn rna(a: Rna) -> Result<()> {
         transcriptome,
         reference,
         annotation,
+        bacteria,
         expression,
         model,
         reads,
@@ -410,11 +411,12 @@ fn rna(a: Rna) -> Result<()> {
     memory::references(&sources)?;
     machine.show(&mut screen);
     let transcripts = match (&transcriptome, &reference, &annotation) {
-        (Some(path), ..) => Transcripts::listed(path, &expression)?,
+        (Some(path), ..) => Transcripts::given(path, &expression)?,
+        (_, Some(genome), Some(genes)) if bacteria => Transcripts::bacterial(genome, genes, &expression)?,
         (_, Some(genome), Some(genes)) => Transcripts::annotated(genome, genes, &expression)?,
         _ => unreachable!("the command line asks for one of both"),
     };
-    let mut library = Library::new(vary_run.then_some(machine.seed));
+    let mut library = Library::new(vary_run.then_some(machine.seed), bacteria);
     if let Some(mean) = fragment_length {
         library.stretch(mean as f64)
     }
@@ -425,13 +427,15 @@ fn rna(a: Rna) -> Result<()> {
     };
     let source = mimik::rna::Rna::new(&transcripts, library, way.0)?;
     let files = sources.iter().map(|p| file_name(p)).collect::<Vec<_>>().join(", ");
+    let ((all, expressed), shared) = (transcripts.listed(), transcripts.shared());
+    let (title, name) = if bacteria { ("Genes", "genes") } else { ("Transcripts", "transcripts") };
     let mut rows = vec![
-        ("Transcripts", screen.join(&[files, count(transcripts.lengths.len() as u64)])),
-        (
-            "Expression",
-            screen.join(&[file_name(&expression), format!("{} transcripts above 0", count(transcripts.expressed() as u64))]),
-        ),
+        (title, screen.join(&[files, count(all as u64)])),
+        ("Expression", screen.join(&[file_name(&expression), format!("{} {name} above 0", count(expressed as u64))])),
     ];
+    if let Some((several, rnas)) = shared {
+        rows.push(("RNAs", format!("{}, of which {} carry several genes", count(rnas as u64), count(several as u64))))
+    }
     let (short, share) = source.left_out();
     if short > 0 {
         rows.push((
@@ -464,6 +468,6 @@ fn rna(a: Rna) -> Result<()> {
     screen.finish();
     screen.space();
     let seen = totals.counts.iter().filter(|&&n| n > 0).count();
-    screen.table("", &machine.summary(&totals, vec![("Transcripts", format!("{} with reads", count(seen as u64)))], clock));
+    screen.table("", &machine.summary(&totals, vec![(title, format!("{} with reads", count(seen as u64)))], clock));
     Ok(())
 }

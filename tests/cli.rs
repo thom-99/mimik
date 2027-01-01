@@ -1239,6 +1239,69 @@ fn both_routes_give_the_same_rna_reads_with_their_true_origin() {
     assert!((360..410).contains(&mean), "{mean}");
 }
 
+#[test]
+fn genes_of_bacteria_share_their_rna() {
+    let d = Dir::new("bacteria");
+    transcriptome(&d);
+    save(&d, "m.mimik", perfect(vec![80], 100..200));
+    // Two genes that overlap, one far away, one on the other strand, one that is silent, and one across the start of the circle.
+    let genes = [(101, 1300, '+'), (1290, 2500, '+'), (4001, 5000, '+'), (5101, 6200, '-'), (6301, 7000, '+'), (8201, 9400, '-')];
+    let write = |name: &str, line: &dyn Fn(usize, &str) -> String| {
+        let one = |(i, &(a, b, s))| {
+            format!("one\tx\tgene\t{a}\t{b}\t.\t{s}\t.\t{}\n", line(i, "gene"))
+                + &format!("one\tx\tCDS\t{a}\t{}\t.\t{s}\t0\t{}\n", b - 3, line(i, "cds"))
+        };
+        let text: String = genes.iter().enumerate().map(one).collect();
+        fs::write(d.at(name), format!("#a test\none\tx\tregion\t1\t9000\t.\t+\t.\tID=one\n{text}##FASTA\n>one\nACGT\n")).unwrap();
+    };
+    write("g.gtf", &|i, _| format!("gene_id \"b{i}\"; gene_name \"x\";"));
+    write("g.gff", &|i, kind| format!("ID={kind}-{i};gene=x;locus_tag=b{i}"));
+    fs::write(d.at("tpm.tsv"), "gene_id\ttpm\nb0\t100\nb1\t300\nb2\t200\nb3\t200\nb4\t0\nb5\t100\n").unwrap();
+    for (name, more) in [("gtf", "--threads 1"), ("gff", "--threads 3")] {
+        let inputs = format!("--reference g.fa --annotation g.{name} --bacteria --expression tpm.tsv");
+        let o = mimik(&d, &format!("rna {inputs} --model m.mimik --reads 4000 --seed 7 {more} --output {name}"));
+        assert!(o.status.success(), "{}", said(&o));
+        assert!(said(&o).contains("5, of which 1 carry several genes") && said(&o).contains("5 genes above 0"), "{}", said(&o));
+    }
+    for file in ["R1.fastq.gz", "R2.fastq.gz", "counts.tsv"] {
+        let same =
+            |name: &str| fs::read(d.at(&format!("{name}{}{file}", if file.starts_with('R') { "_" } else { "." }))).unwrap();
+        assert!(same("gtf") == same("gff"), "{file}");
+    }
+    let (fasta, read) = (unzipped_fasta(&d.at("g.fa")), |r: &str| unzip(&d.at(&format!("gtf_{r}.fastq.gz"))));
+    let (first, second) = (read("R1"), read("R2"));
+    let (mut counts, mut both, mut outside) = ([0; 6], 0, 0);
+    for (x, y) in first.lines().collect::<Vec<_>>().chunks(4).zip(second.lines().collect::<Vec<_>>().chunks(4)) {
+        let place = |x: &[&str]| -> (usize, usize) {
+            let span = x[0].split("genomic=one:").nth(1).unwrap().split(' ').next().unwrap().split_once('-').unwrap();
+            let (a, b) = (span.0.parse::<usize>().unwrap() - 1, span.1.parse().unwrap());
+            let there = &fasta["one"][a..b];
+            let real = if x[0].ends_with("gstrand=+") { there.to_vec() } else { turned(there) };
+            // Primers may leave wrong letters at the ends.
+            assert_eq!(real[6..real.len() - 6], x[1].as_bytes()[6..real.len() - 6], "{}", x[0]);
+            (a, b)
+        };
+        let (p, q) = (place(x), place(y));
+        let (a, b) = (p.0.min(q.0), p.1.max(q.1));
+        // Read one runs against the gene.
+        let plus = x[0].ends_with("gstrand=-");
+        let on: Vec<usize> = (0..6).filter(|&i| genes[i].0 - 1 < b && a < genes[i].1 && (genes[i].2 == '+') == plus).collect();
+        on.iter().for_each(|&i| counts[i] += 1);
+        both += (on == [0, 1] && x[0].contains(" tx=b0..b1:")) as usize;
+        outside += on.is_empty() as usize
+    }
+    assert!(both > 50 && outside < 200 && counts[4] == 0, "{both} {outside} {counts:?}");
+    let table = fs::read_to_string(d.at("gtf.counts.tsv")).unwrap();
+    let rows: Vec<Vec<&str>> = table.lines().map(|l| l.split('\t').collect()).collect();
+    assert_eq!(rows[0], ["gene_id", "length", "tpm", "count"]);
+    // The last gene ends where the sequence does.
+    for (i, (length, tpm)) in
+        [("1200", "100"), ("1211", "300"), ("1000", "200"), ("1100", "200"), ("700", "0"), ("800", "100")].iter().enumerate()
+    {
+        assert_eq!(rows[i + 1], [&format!("b{i}"), *length, *tpm, &counts[i].to_string()]);
+    }
+}
+
 fn unzipped_fasta(path: &Path) -> std::collections::HashMap<String, Vec<u8>> {
     mimik::fasta::read(path).unwrap().into_iter().map(|c| (c.name, c.seq)).collect()
 }
@@ -1277,6 +1340,9 @@ fn rna_inputs_that_do_not_fit_are_refused() {
         (placed("other.gtf"), "it has no sequence chr1, but for example one"),
         (placed("split.gtf"), "the exons of t0 lie on different sequences or strands"),
         (placed("genes.gff3"), "GFF3 files cannot be used"),
+        (placed("genes.gff3 --bacteria"), "it names no gene"),
+        (placed("far.gtf --bacteria"), "it names no gene"),
+        (listed("t0.tsv") + " --bacteria", "cannot be used with"),
         ("--expression t0.tsv --reads 10".into(), "--transcriptome"),
         (listed("t0.tsv") + " --annotation g.gtf", "cannot be used with"),
         ("--reference g.fa --expression t0.tsv --reads 10".into(), "--annotation"),

@@ -9,6 +9,7 @@ pub mod long;
 pub mod memory;
 pub mod model;
 pub mod net;
+pub mod operon;
 pub mod problem;
 pub mod repeat;
 pub mod rna;

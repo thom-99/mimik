@@ -235,7 +235,7 @@ fn block(job: &Job, t: &Tables, first: u64, n: u64) -> Block {
                 }
                 Source::Rna(rna) => {
                     let x = rna.fragment(&mut rng);
-                    totals.sources.push(x.0.key as u32);
+                    rna.transcripts.touched(x.0.key as usize, x.1, x.2, &mut totals.sources);
                     x
                 }
             };

@@ -93,6 +93,9 @@ pub struct Rna {
     /// Exons of the transcripts in this genome
     #[arg(long, value_name = "GTF", requires = "reference")]
     pub annotation: Option<PathBuf>,
+    /// The genome is that of bacteria: takes genes instead of exons, from GTF or GFF3, and neighbours often share one RNA
+    #[arg(long, requires = "annotation", conflicts_with = "transcriptome")]
+    pub bacteria: bool,
     /// TPM of each transcript: a table of Salmon, Kallisto or RSEM, or one with the columns transcript_id and tpm
     #[arg(long, value_name = "TABLE")]
     pub expression: PathBuf,
