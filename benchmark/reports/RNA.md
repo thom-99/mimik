@@ -210,14 +210,15 @@ On four runs (SRR34016256, SRR24911581, SRR36737814, SRR34761023), Salmon and Ka
 |---|---:|---:|---:|---:|---:|
 | Salmon | 4.8% | 4.6% | 4.8% | 3.9% | 2.2% |
 | Kallisto | 5.2% | 4.9% | 4.8% | 4.1% | 2.3% |
-| RSEM | 5.5% | 5.5% | @@ | 3.9% | 2.8% |
+| RSEM | 5.5% | 5.5% | 5.6% | 3.9% | 2.8% |
 | Salmon, single transcripts | 13.9% | 13.7% | 16.7% | 12.1% | 8.2% |
 | Kallisto, single transcripts | 13.8% | 14.0% | 16.9% | 11.6% | 7.6% |
+| RSEM, single transcripts | 13.9% | 13.7% | 17.6% | 12.0% | 9.4% |
 | Salmon, genes up to 300 bases only | 71% | 19% | 5% | 36% | 47% |
 | Kallisto, genes up to 300 bases only | 72% | 35% | 19% | 51% | 70% |
 
 - **Over all genes Mimik stays behind the others.** Their coverage is smoother than that of real runs (see halves below), and smooth coverage is easier to read.
-- **Steps make single transcripts harder to tell apart,** by about 3 points, and leave genes as they were. Transcripts of one gene often differ only at their ends, and there the steps are. How often the tools are wrong on real runs cannot be measured this way, as nobody knows the truth there.
+- **Steps make single transcripts harder to tell apart,** by 3 to 4 points, and leave genes as they were. Transcripts of one gene often differ only at their ends, and there the steps are. How often the tools are wrong on real runs cannot be measured this way, as nobody knows the truth there.
 - **Short genes are found again better than before.** But there are only 31 of them in the four runs together (14 for RSEM's reads), so the last two rows say little about the others. An earlier version of this page said 31 in each run, which was wrong.
 - RSEM as a reader was given tables in its own rule, which Mimik followed before as well.
 
@@ -279,5 +280,14 @@ The second round was meant to be the last. But since then Mimik has changed in w
 
 **Four measures passed and two failed.** In fragment length and evenness, Mimik is about as far from a run as another real run is, not closer. These runs are also more alike in evenness than those of the second round were (0.051 apart, there 0.174).
 Halves passed: in the median 16% of Mimik's transcripts have them uneven, and 17% of the real ones. But Mimik always stays between 14 and 20%, while three of these runs have 33 to 50%.
+
+For information, the program from before steps and the new lumps (commit `9fbafdb`) on the same 12 runs:
+
+| Closer than another real run in | Length | Letters | Place | Evenness | GC | Halves |
+|---|---:|---:|---:|---:|---:|---:|
+| Before | 7 of 12 | 12 | 8 | 4 | 11 | 4 |
+| Now | 7 of 12 | 12 | 8 | 6 | 11 | 8 |
+
+So the change brought Mimik closer in the two measures it was made for, and cost nothing in the others. In the median, 6.5% of transcripts had uneven halves before.
 
 Nothing was changed after this test.

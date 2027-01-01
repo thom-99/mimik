@@ -89,17 +89,20 @@ Models trained from 27 December 2026 on also write what happens rarely, as often
 
 `mimik rna` draws fragments from transcripts and reads them with an Illumina model. The machine model is the same as for DNA. What the preparation of an RNA library does to the fragments comes from a library that is built into Mimik.
 
-**How real are they?** On 12 public runs that Mimik had not learned from, the question was whether its reads lie closer to a run than another real run does, in at least 8 of the 12. The [report](../benchmark/reports/RNA.md) has every number, also those of a first round that failed more clearly in evenness.
+**How real are they?** The last test took 12 public runs of human and mouse RNA that nobody had looked at before. The question was whether the reads of Mimik lie closer to a run than another real run does, in at least 8 of the 12.
 
 | What was compared | Mimik closer in | |
 |---|---:|---|
-| Fragment length | 8 of 12 | passed, but only just |
-| Letters at the start of the reads | 11 of 12 | passed |
-| Place along the transcript | 11 of 12 | passed |
-| GC content of the fragments | 12 of 12 | passed |
-| How evenly a transcript is covered | 7 of 12 | **failed by one run** |
+| Letters at the start of the reads | 12 of 12 | passed |
+| GC content of the fragments | 11 of 12 | passed |
+| Place along the transcript | 8 of 12 | passed, but only just |
+| How many transcripts have uneven halves | 8 of 12 | passed, but only just |
+| Fragment length | 7 of 12 | **failed by one run** |
+| How evenly a transcript is covered | 6 of 12 | **failed by two runs** |
 
-**Against other simulators.** On the same 12 runs, of which RSEM could do 11, Mimik imitates the letters at read starts best, and its reads themselves are much more real than those of RSEM: a classifier is right 81% of the time on Mimik's and 99% on RSEM's (50% would be guessing), and it tells two real runs of the same machine apart 86% of the time. Polyester writes no qualities. Both come closer to the fragment lengths of a run, as Polyester was given them and RSEM had learned from the run. Salmon finds the expression of transcripts and genes best in RSEM's reads. For genes it does slightly worse on Mimik's reads than on Polyester's. The [report](../benchmark/reports/RNA.md#other-simulators) has all numbers.
+In the two that failed, Mimik is about as far from a run as another real run is. The average library cannot be close to every laboratory. If you know the fragment length of yours, tell Mimik, see below. The [report](../benchmark/reports/RNA.md) has every number, also those of the two rounds before.
+
+**Against other simulators.** On the 12 runs of the round before, of which RSEM could do 11, Mimik imitates the letters at read starts best, and its reads themselves are much more real than those of RSEM: a classifier is right 81% of the time on Mimik's and 99% on RSEM's (50% would be guessing), and it tells two real runs of the same machine apart 86% of the time. Polyester writes no qualities. Both come closer to the fragment lengths of a run, as Polyester was given them and RSEM had learned from the run. Salmon finds the expression of transcripts and genes best in RSEM's reads. For genes it does slightly worse on Mimik's reads than on Polyester's. The [report](../benchmark/reports/RNA.md#other-simulators) has all numbers.
 
 **Which transcripts, and how many reads.** The table gives the TPM of each transcript, so its share of the RNA molecules. A long transcript breaks into more fragments than a short one and gets more reads, as in a real run. For transcripts that are hardly longer than a usual fragment, Salmon and Kallisto count this in another way than RSEM, and expect more reads for the same TPM: 3.5 times as many at 200 bases with the average library. Mimik follows the tool that made the table, and Salmon for tables of your own. Transcripts that the table does not name get none. If the table names one that is expressed but missing from the FASTA or GTF, Mimik stops, because table and sequences then belong to different versions. The GTF files of Ensembl keep the version of a transcript apart, and tables with `ENST00000361624.2` fit them too. Mimik takes one table for each run. For two conditions or several replicates, give it one table each.
 
@@ -182,7 +185,7 @@ State: 1 January 2027. Results named here are from development and not from a se
 - **Molecules that are read twice on Illumina.** In real runs many are. `novaseq-6000` and `nextseq-2000` now write such copies, and `--copies` turns them on or off for any Illumina model. [TRAPS.md](../benchmark/reports/TRAPS.md) has the numbers.
 - **Errors at the same place on Illumina were built in and taken out again.** In real reads a few places catch many reads. Versions 0.2.0 to 0.2.2 imitated this in four models. In human reads of `novaseq-6000` it made Clair3 call 268 wrong letters, where real reads give 119 and Mimik without such places 88. Other callers gained from it (GATK: 43 with, 6 without, 134 in real reads). A repair helped only in part, so version 0.2.3 does without, and Illumina errors gather less at single places than in real reads. [DEPTH.md](../benchmark/reports/DEPTH.md) has the numbers.
 - **Nanopore HAC** did not get better with more data and is no longer offered.
-- **RNA-Seq for Illumina** is new: `mimik rna`, with libraries learned from 28 public runs. It passed four of five measures on 12 other runs, and failed in evenness by one. [RNA.md](../benchmark/reports/RNA.md) has the numbers.
+- **RNA-Seq for Illumina** is new: `mimik rna`, with libraries learned from 28 public runs. On 12 other runs it passed four of six measures. Bacteria have a library and shared RNAs of their own (`--bacteria`), and passed six of seven. [RNA.md](../benchmark/reports/RNA.md) and [RNA-BACTERIA.md](../benchmark/reports/RNA-BACTERIA.md) have the numbers.
 
 All models but `nextseq-2000-q40` are newer than the sealed final test, so its results are those of the models before them.
 
@@ -192,7 +195,7 @@ All models but `nextseq-2000-q40` are newer than the sealed final test, so its r
 2. A test with variant callers, a third sealed test and a full speed test.
 3. Single-end reads (`--ends single`) against real single-end runs. So far they are only known to equal the first reads of simulated pairs.
 
-**Known weak points:** human reads of models that learned from microbes, Illumina errors that gather too little at single places, so that most variant callers make fewer wrong calls than with real reads, and Illumina reads that are more evenly spread over the genome than those of unusually uneven runs. In RNA-Seq, somewhat too few reads of transcripts below 300 bases, and no extra letters as some kits add them.
+**Known weak points:** human reads of models that learned from microbes, Illumina errors that gather too little at single places, so that most variant callers make fewer wrong calls than with real reads, and Illumina reads that are more evenly spread over the genome than those of unusually uneven runs. In RNA-Seq, a library of usual fragment length and evenness, while laboratories differ a lot in both, somewhat too few reads of transcripts below 300 bases, and no extra letters as some kits add them.
 
 ## Ideas to test next
 
