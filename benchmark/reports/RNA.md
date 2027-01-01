@@ -99,3 +99,32 @@ set by the mean unevenness over transcripts, which a few extreme transcripts dec
 The fault of the first round is gone: there Mimik was too uneven in 9 of 12 runs, now it is above the real run in 4 and below it in 8, mostly by about 10%. What is
 left is the difference between real libraries, which an average one cannot follow. The real runs of this round also differ more from each other than those of the
 first (0.174 against 0.064 in the median), which makes the measure easier. So the second result is better, but not by as much as the count alone suggests.
+
+### Errors and a classifier
+
+On up to 1,500 busy transcripts, at places that the real run covers at least 8 times and where it agrees with the reference. "Other real run" is the median distance to
+the other 11 runs, as a log ratio. The classifier sees qualities, errors and how they hang together, but not the letters. "Right" is how often it picks the real one of two pairs of reads, 50% would be guessing.
+
+| Run | Wrong letters per Mb, real | Mimik | Distance: Mimik | other real run | Classifier right |
+|---|---:|---:|---:|---:|---:|
+| SRR34554387 | 5,078 | 2,386 | 0.76 | 1.18 | 96% |
+| SRR34016256 | 6,442 | 2,365 | 1.00 | 1.42 | 98% |
+| SRR36864245 | 1,558 | 2,070 | 0.28 | 0.35 | 66% |
+| SRR36737814 | 1,491 | 1,910 | 0.25 | 0.32 | 78% |
+| SRR30787386 | 1,954 | 2,174 | 0.11 | 0.30 | 81% |
+| SRR34720482 | 1,893 | 1,749 | 0.08 | 0.32 | 89% |
+| SRR38588068 | 2,204 | 1,415 | 0.44 | 0.42 | 84% |
+| SRR34761023 | 1,083 | 1,250 | 0.14 | 0.56 | 69% |
+| SRR38403939 | 1,442 | 1,957 | 0.31 | 0.30 | 77% |
+| SRR34713387 | 2,616 | 1,958 | 0.29 | 0.60 | over 99% |
+| SRR24911581 | 1,243 | 1,684 | 0.30 | 0.42 | 70% |
+| SRR29154940 | 1,064 | 1,571 | 0.39 | 0.58 | 87% |
+
+- **The error rate passes.** In the median Mimik is 0.30 away and another real run 0.42, so 0.71 times as far. On DNA it was 0.77 (0.48 to 1.22) for NovaSeq 6000.
+- **Wrong letters at read starts** now look as in real runs. At the 3' end of the fragment 5.5% of the first bases are wrong in the median real run and 4.0% in Mimik, at the sixth
+  base 0.36% and 0.33%. At the other end it is 0.5% and 0.9%.
+- **The classifier recognises Mimik's reads 83% of the time in the median.** How often it tells two real RNA runs apart was not measured, so this number has nothing to be held against.
+- **Mimik lacks the letters that some kits add.** In SRR34016256 most fragments carry one more T at either end. In SRR34713387 the first three bases at one end
+  are wrong in three of four fragments, as often as letters drawn by chance would be. The classifier knows these two at once.
+- **Short insertions and deletions** are too rare. Real runs have 167 inserted and 146 deleted bases per Mb in the median, Mimik 71 and 68. Part of them may be
+  true differences between the sample and the reference, which the check cannot always tell apart.
