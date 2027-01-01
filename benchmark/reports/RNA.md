@@ -250,3 +250,34 @@ The second round was meant to be the last. But since then Mimik has changed in w
 - **The program** is that of commit `9ff6bea`, which was frozen for the test of bacteria. Nothing is changed after these runs were compared.
 - **Measures 1 to 5 and the rule** are the same: closer to the run than another real run is, in at least 8 of 12.
 - **A sixth measure, by the same rule:** halves, the share of transcripts whose two halves differ by more than a factor of 2, on the transcripts that both have.
+
+### Result
+
+| Measure | Mimik closer in | | Median distance of Mimik | Of another real run |
+|---|---:|---|---:|---:|
+| 1. Fragment length | 7 of 12 | **failed by one** | 0.226 | 0.219 |
+| 2. Letters at read starts | 12 of 12 | passed | 1.75 | 2.60 |
+| 3. Place along the transcript | 8 of 12 | passed | 0.445 | 0.727 |
+| 4. Evenness | 6 of 12 | **failed by two** | 0.057 | 0.051 |
+| 5. GC of fragments | 11 of 12 | passed | 0.696 | 1.381 |
+| 6. Halves | 8 of 12 | passed | | |
+
+| Run | length: Mimik | other | letters: Mimik | other | place: Mimik | other | evenness: Mimik | other | GC: Mimik | other | halves: Mimik | other |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| SRR34402175 | 0.060 | 0.174 | 1.543 | 2.603 | 0.441 | 0.599 | 0.050 | 0.051 | 1.143 | 1.785 | 3.6 | 4.1 |
+| SRR30239391 | 0.321 | 0.274 | 1.839 | 2.980 | 0.142 | 0.499 | 0.016 | 0.051 | 0.323 | 1.242 | 10.6 | 9.2 |
+| SRR39413633 | 0.151 | 0.258 | 2.169 | 2.986 | 0.448 | 0.506 | 0.017 | 0.019 | 0.751 | 2.077 | 1.7 | 3.1 |
+| SRR30796469 | 0.082 | 0.226 | 1.377 | 2.539 | 0.768 | 1.279 | 0.060 | 0.047 | 1.287 | 3.168 | 9.2 | 9.3 |
+| SRR38880494 | 0.071 | 0.241 | 1.761 | 2.772 | 1.679 | 1.395 | 0.174 | 0.065 | 1.111 | 0.825 | 34.9 | 24.7 |
+| SRR36677920 | 0.088 | 0.159 | 2.323 | 2.916 | 0.277 | 0.785 | 0.116 | 0.058 | 0.623 | 1.067 | 0.1 | 10.7 |
+| SRR40253476 | 0.291 | 0.213 | 1.741 | 2.479 | 1.647 | 1.620 | 0.188 | 0.198 | 0.969 | 1.521 | 32.2 | 35.7 |
+| SRR37895913 | 0.271 | 0.197 | 1.762 | 2.603 | 0.357 | 0.669 | 0.045 | 0.023 | 0.406 | 1.603 | 7.0 | 5.3 |
+| SRR38561058 | 0.208 | 0.181 | 0.947 | 2.081 | 0.530 | 0.476 | 0.042 | 0.052 | 0.414 | 0.825 | 9.7 | 10.7 |
+| SRR34656809 | 0.627 | 0.778 | 1.409 | 2.533 | 0.275 | 0.825 | 0.077 | 0.019 | 0.273 | 0.876 | 4.9 | 14.3 |
+| SRR39781890 | 0.244 | 0.191 | 1.142 | 2.246 | 0.897 | 0.785 | 0.054 | 0.058 | 0.641 | 0.670 | 17.9 | 16.4 |
+| SRR36873091 | 0.323 | 0.441 | 6.232 | 6.543 | 0.290 | 0.506 | 0.074 | 0.052 | 0.941 | 2.567 | 3.2 | 5.3 |
+
+**Four measures passed and two failed.** In fragment length and evenness, Mimik is about as far from a run as another real run is, not closer. These runs are also more alike in evenness than those of the second round were (0.051 apart, there 0.174).
+Halves passed: in the median 16% of Mimik's transcripts have them uneven, and 17% of the real ones. But Mimik always stays between 14 and 20%, while three of these runs have 33 to 50%.
+
+Nothing was changed after this test.
