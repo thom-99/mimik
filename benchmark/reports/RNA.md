@@ -234,7 +234,7 @@ similar length. What steps do to the average course is taken out of that, and th
 
 The second round was meant to be the last. But since then Mimik has changed in what the test measures: short transcripts, true starts and ends, and lumps. So it needs runs that nobody has looked at.
 
-- **12 new runs** (SRR34402175, SRR30239391, SRR39413633, SRR30796469, SRR38880494, SRR36677920, SRR40253476, SRR37895913, SRR38561058, SRR34656809, SRR39781890, SRR36985191): for each machine and species the first ones in the order drawn on 31 December that were never fetched. 6 are human and 6 mouse. For mouse on NextSeq 2000 none was left.
+- **12 new runs** (SRR34402175, SRR30239391, SRR39413633, SRR30796469, SRR38880494, SRR36677920, SRR40253476, SRR37895913, SRR38561058, SRR34656809, SRR39781890, SRR36873091): for each machine and species the first ones in the order drawn on 31 December that were never fetched. 6 are human and 6 mouse. For mouse on NextSeq 2000 none was left, and SRR36985191 was passed over again, as its project teaches.
 - **The program** is that of commit `9ff6bea`, which was frozen for the test of bacteria. Nothing is changed after these runs were compared.
 - **Measures 1 to 5 and the rule** are the same: closer to the run than another real run is, in at least 8 of 12.
 - **A sixth measure, by the same rule:** halves, the share of transcripts whose two halves differ by more than a factor of 2, on the transcripts that both have.
