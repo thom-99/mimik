@@ -30,8 +30,8 @@ class Genes(unittest.TestCase):
 
     def test_the_runs_are_all_different(self):
         rows = list(bacteria.RUNS.values())
-        self.assertEqual([sum(x["part"] == p for x in rows) for p in ("learn", "test")], [12, 12])
-        self.assertTrue(all(len({x[k] for x in rows}) == 24 for k in ("run", "study", "species")))
+        self.assertEqual([sum(x["part"] == p for x in rows) for p in ("learn", "test")], [24, 12])
+        self.assertTrue(all(len({x[k] for x in rows}) == 36 for k in ("run", "study", "species")))
         used = (bacteria.rna.ROOT / "benchmark/records/rna.json").read_text()
         self.assertFalse(any(x["study"] in used for x in rows), json.dumps(rows[0]))
 

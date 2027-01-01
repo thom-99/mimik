@@ -61,3 +61,10 @@ Smaller is closer. "Other" is the median distance to the other 11 test runs.
 1.19, and by chance the uneven ones were among those that teach. Twelve runs were too few to tell what is usual.
 
 Operons themselves passed. Without them, no fragment reaches from one gene into the next, while in real runs about one in four goes over the edge of a gene or lies on several.
+
+## Second round, written on 1 January 2027 at 19:25 before its runs were fetched
+
+- **All 24 runs teach now.** The usual library takes the median of the runs for lumps. Its steps come from the half of the runs in which a usual share of genes has one, as that share goes from 4 to 77%. In the first round the genes of all runs were thrown together, so the extreme runs counted most.
+- **12 new runs test**, the next ones of the same draw, with the same conditions: again one for each study, laboratory and species, none of which occurred before. They are marked `test` in [rna-bacteria.json](../records/rna-bacteria.json).
+- **Measures, steps and the rule stay as they are.** Both rounds are reported.
+- The commit of the frozen program is added here before the first of these runs is opened.
