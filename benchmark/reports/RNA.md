@@ -206,16 +206,19 @@ another real run in all 12 runs, and in 6 without the option. This is no test of
 
 On four runs (SRR34016256, SRR24911581, SRR36737814, SRR34761023), Salmon and Kallisto read 500,000 pairs of each simulator, and RSEM 200,000. Share of genes that are wrong by more than a factor of 2, mean of the four runs:
 
-| Read by | Mimik before | Mimik with the new rule | Polyester, as it comes | RSEM, as it comes |
-|---|---:|---:|---:|---:|
-| Salmon | 4.8% | 4.6% | 3.9% | 2.2% |
-| Kallisto | 5.2% | 4.9% | 4.1% | 2.3% |
-| RSEM | 5.5% | 5.5% | 3.9% | 2.8% |
-| Salmon, genes up to 300 bases only | 71% | **19%** | 36% | 47% |
-| Kallisto, genes up to 300 bases only | 72% | **35%** | 51% | 70% |
+| Read by | Mimik before | With the new rule for short ones | And with steps (now) | Polyester, as it comes | RSEM, as it comes |
+|---|---:|---:|---:|---:|---:|
+| Salmon | 4.8% | 4.6% | 4.8% | 3.9% | 2.2% |
+| Kallisto | 5.2% | 4.9% | 4.8% | 4.1% | 2.3% |
+| RSEM | 5.5% | 5.5% | @@ | 3.9% | 2.8% |
+| Salmon, single transcripts | 13.9% | 13.7% | 16.7% | 12.1% | 8.2% |
+| Kallisto, single transcripts | 13.8% | 14.0% | 16.9% | 11.6% | 7.6% |
+| Salmon, genes up to 300 bases only | 71% | 19% | 5% | 36% | 47% |
+| Kallisto, genes up to 300 bases only | 72% | 35% | 19% | 51% | 70% |
 
-- **Short genes are found again best from Mimik's reads now.** There are about 31 in each run (14 for RSEM's reads).
-- **Over all genes Mimik stays behind the others,** by 0.7 to 1.6 points against Polyester and by 2.4 to 2.7 against RSEM. Their coverage is smoother than that of real runs (see halves below), and smooth coverage is easier to read.
+- **Over all genes Mimik stays behind the others.** Their coverage is smoother than that of real runs (see halves below), and smooth coverage is easier to read.
+- **Steps make single transcripts harder to tell apart,** by about 3 points, and leave genes as they were. Transcripts of one gene often differ only at their ends, and there the steps are. How often the tools are wrong on real runs cannot be measured this way, as nobody knows the truth there.
+- **Short genes are found again better than before.** But there are only 31 of them in the four runs together (14 for RSEM's reads), so the last two rows say little about the others. An earlier version of this page said 31 in each run, which was wrong.
 - RSEM as a reader was given tables in its own rule, which Mimik followed before as well.
 
 ### Time

@@ -68,3 +68,35 @@ Operons themselves passed. Without them, no fragment reaches from one gene into 
 - **12 new runs test**, the next ones of the same draw, with the same conditions: again one for each study, laboratory and species, none of which occurred before. They are marked `test` in [rna-bacteria.json](../records/rna-bacteria.json).
 - **Measures, steps and the rule stay as they are.** Both rounds are reported.
 - The program is that of commit `e26aafd`, frozen before the first of these runs was opened.
+
+### Result
+
+| Measure | Mimik closer in | | Without `--bacteria` |
+|---|---:|---|---:|
+| 1. Fragment length | 12 of 12 | passed | 8 |
+| 2. Letters at read starts | 11 of 12 | passed | 11 |
+| 3. Place along the gene | 11 of 12 | passed | 10 |
+| 4. Evenness | 9 of 12 | passed | 7 |
+| 5. GC of fragments | 12 of 12 | passed | 11 |
+| 6. Halves | 6 of 12 | **failed** | 10 |
+| 7. One gene, an edge, or several | 12 of 12 | passed | 0 |
+
+| Run | length: Mimik | other | letters: Mimik | other | place: Mimik | other | evenness: Mimik | other | GC: Mimik | other | halves: Mimik | other | genes: Mimik | other |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| SRR29317100 | 0.254 | 0.382 | 1.68 | 3.15 | 0.358 | 0.5 | 0.0451 | 0.193 | 0.292 | 0.522 | 13 | 8.65 | 10.1 | 13 |
+| SRR26226387 | 0.177 | 0.292 | 1.94 | 4.36 | 0.351 | 0.405 | 0.0214 | 0.172 | 0.243 | 0.526 | 10.1 | 7.05 | 5.83 | 5.91 |
+| SRR35695218 | 0.0262 | 0.226 | 2.91 | 4.59 | 0.463 | 0.515 | 0.371 | 0.315 | 0.438 | 0.518 | 12.6 | 16.7 | 5.33 | 6.98 |
+| SRR37421551 | 0.173 | 0.29 | 10.4 | 11.9 | 0.173 | 0.431 | 0.115 | 0.154 | 0.199 | 0.5 | 7.1 | 6.83 | 2.39 | 11.3 |
+| SRR36203407 | 0.362 | 0.364 | 2.65 | 3.71 | 0.633 | 0.599 | 0.0262 | 0.177 | 0.533 | 0.663 | 9.96 | 6.25 | 2.18 | 9.41 |
+| SRR40511258 | 0.308 | 0.311 | 3.02 | 10.7 | 0.643 | 0.707 | 0.372 | 0.394 | 0.678 | 1.09 | 22 | 34.3 | 6.53 | 7.26 |
+| SRR30101352 | 0.318 | 0.333 | 3.13 | 3.72 | 0.65 | 0.708 | 0.0463 | 0.19 | 0.435 | 0.624 | 0.909 | 9.24 | 0.348 | 15.4 |
+| SRR32506075 | 0.047 | 0.235 | 3.58 | 5 | 0.514 | 0.585 | 0.169 | 0.234 | 0.542 | 0.558 | 12.3 | 8.44 | 5.27 | 9.31 |
+| SRR31020707 | 0.224 | 0.234 | 5.4 | 4.64 | 0.602 | 0.65 | 0.265 | 0.334 | 0.228 | 0.558 | 14.8 | 10.2 | 4.79 | 7.31 |
+| SRR28048059 | 0.351 | 0.487 | 2.52 | 4 | 0.313 | 0.496 | 0.227 | 0.216 | 0.429 | 0.478 | 2.68 | 7.66 | 2.68 | 8.27 |
+| SRR24490220 | 0.175 | 0.235 | 2.46 | 5.27 | 0.403 | 0.496 | 0.224 | 0.19 | 0.176 | 0.458 | 4.29 | 11.5 | 5.26 | 8.01 |
+| SRR40098103 | 0.0919 | 0.228 | 2.46 | 4.29 | 0.282 | 0.457 | 0.105 | 0.124 | 0.432 | 0.559 | 5.83 | 9.21 | 3.97 | 8.01 |
+
+**Six measures passed and one failed.** In the median, 21% of Mimik's genes have halves that differ by more than a factor of 2, and 18% of the real ones. But real runs go from 8 to 51%, while Mimik writes a usual library each time, with 19 to 27%. So it is right
+for the typical run and wrong for the smooth and the very uneven ones. Without `--bacteria`, where the lumps and steps are those of human and mouse, this measure passes in 10 of 12 (18% in the median). The operons then fail in all 12.
+
+This is the last round. Nothing was changed after it.
