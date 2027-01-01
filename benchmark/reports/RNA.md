@@ -221,3 +221,20 @@ On four runs (SRR34016256, SRR24911581, SRR36737814, SRR34761023), Salmon and Ka
 ### Time
 
 The reasons to refuse a fragment are now tried from quick to slow, and large ones are capped together. That takes 39 tries for each fragment instead of 123. On one thread, 60,000 pairs take 13.6 s instead of 16.6 s, and the same number of DNA pairs 11.3 s.
+
+### RNA that starts late or ends early
+
+In the 12 runs of the second round, 17% of transcripts have two halves whose numbers of fragments differ by more than a factor of 2 (of those with 100 fragments or more and 1,000 bases or more). In Mimik it was 7%, in Polyester and RSEM 2%. The typical transcript was already right. What was missing are
+the few with a clear step, where most of the RNA begins behind the annotated start or stops before the annotated end. The same transcripts have it in different laboratories (correlation 0.56), so it belongs to the gene more than to the library.
+
+The step of each transcript with 200 fragments or more was measured in the 28 teaching runs: where it lies, and what share of the molecules reaches beyond it. 37% of transcripts have one at the start that fewer than 35% of the molecules pass, and 31% one at the end. Each transcript in Mimik borrows the steps of a real one of
+similar length. What steps do to the average course is taken out of that, and the lumps were set again, as part of them had been steps. On six teaching runs, 18.4% of Mimik's transcripts now have uneven halves, and 18.5% of the real ones.
+
+## Third round, written on 1 January 2027 at 19:05 before its runs were fetched
+
+The second round was meant to be the last. But since then Mimik has changed in what the test measures: short transcripts, true starts and ends, and lumps. So it needs runs that nobody has looked at.
+
+- **12 new runs** (SRR34402175, SRR30239391, SRR39413633, SRR30796469, SRR38880494, SRR36677920, SRR40253476, SRR37895913, SRR38561058, SRR34656809, SRR39781890, SRR36985191): for each machine and species the first ones in the order drawn on 31 December that were never fetched. 6 are human and 6 mouse. For mouse on NextSeq 2000 none was left.
+- **The program** is that of commit `9ff6bea`, which was frozen for the test of bacteria. Nothing is changed after these runs were compared.
+- **Measures 1 to 5 and the rule** are the same: closer to the run than another real run is, in at least 8 of 12.
+- **A sixth measure, by the same rule:** halves, the share of transcripts whose two halves differ by more than a factor of 2, on the transcripts that both have.

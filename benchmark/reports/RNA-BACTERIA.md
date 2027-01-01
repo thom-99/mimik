@@ -9,6 +9,8 @@ authors wrote. Left out were those whose description names small RNA, capture, s
 **What is frozen.** The bacterial library (fragment lengths, end letters, GC, place, lumps, steps), the chance that neighbouring genes share an RNA, and how far RNA reaches
 beyond its genes, all from the teaching runs alone. Wrong letters near primers are those learned from human and mouse runs.
 
+The program is that of commit `9ff6bea`, frozen at 18:59, when five of the test runs were on the disk, unread.
+
 **Steps.** Adapters off (fastp), pairs onto the genome (minimap2), expression of genes by Salmon on the genes of the annotation. Mimik gets the genome, the annotation of NCBI, this expression,
 the read length, the strandedness and the model of the same machine, and nothing else of the run. Its pairs go through the same steps. Ribosomal, transfer and other stable RNA is left out on both sides.
 
