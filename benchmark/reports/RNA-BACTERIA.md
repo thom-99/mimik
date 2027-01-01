@@ -26,3 +26,38 @@ the read length, the strandedness and the model of the same machine, and nothing
 
 **Pass** for each measure: Mimik lies closer to the run than another real run does (the median distance to the other 11 test runs), in at least 8 of 12 runs. All seven are reported, together with the same
 numbers for Mimik without `--bacteria`. Nothing is changed after the test runs were compared, except faults that make a result invalid, which are named.
+
+## Result of the first round
+
+| Measure | Mimik closer in | | Without `--bacteria` |
+|---|---:|---|---:|
+| 1. Fragment length | 8 of 12 | passed | 8 |
+| 2. Letters at read starts | 12 of 12 | passed | 12 |
+| 3. Place along the gene | 9 of 12 | passed | 4 |
+| 4. Evenness | 5 of 12 | **failed** | 11 |
+| 5. GC of fragments | 11 of 12 | passed | 11 |
+| 6. Halves | 4 of 12 | **failed** | 9 |
+| 7. One gene, an edge, or several | 11 of 12 | passed | 1 |
+
+Smaller is closer. "Other" is the median distance to the other 11 test runs.
+
+| Run | length: Mimik | other | letters: Mimik | other | place: Mimik | other | evenness: Mimik | other | GC: Mimik | other | halves: Mimik | other | genes: Mimik | other |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| SRR26103130 | 0.25 | 0.369 | 3.29 | 5.9 | 0.813 | 0.833 | 0.0231 | 0.221 | 0.41 | 0.654 | 1.92 | 17.5 | 26 | 17.6 |
+| SRR23869311 | 0.0662 | 0.146 | 3.71 | 4.59 | 0.348 | 0.497 | 0.227 | 0.128 | 0.0848 | 0.296 | 15.4 | 10.1 | 2.49 | 7.69 |
+| SRR27146347 | 0.191 | 0.296 | 1.95 | 6.37 | 0.522 | 0.442 | 0.0235 | 0.238 | 0.163 | 0.372 | 9.43 | 13.4 | 2.88 | 9.26 |
+| SRR19308056 | 0.0768 | 0.215 | 1.78 | 4.43 | 0.51 | 0.5 | 0.194 | 0.128 | 0.173 | 0.446 | 7.8 | 6.42 | 2.14 | 7.69 |
+| SRR32632118 | 0.0834 | 0.204 | 2.01 | 3.45 | 0.156 | 0.442 | 0.282 | 0.2 | 0.0913 | 0.34 | 16.2 | 9.24 | 9.48 | 10.3 |
+| SRR32153960 | 0.246 | 0.183 | 2.62 | 4.76 | 0.362 | 0.389 | 0.0099 | 0.213 | 0.216 | 0.26 | 6.28 | 10.4 | 6.22 | 7.05 |
+| SRR39468923 | 0.224 | 0.186 | 1.91 | 6.69 | 0.488 | 0.556 | 0.341 | 0.176 | 0.329 | 0.315 | 8.11 | 7.78 | 4.07 | 7.19 |
+| SRR39971087 | 0.145 | 0.232 | 4.23 | 4.59 | 0.939 | 0.94 | 0.118 | 0.137 | 0.0632 | 0.354 | 7.59 | 21.6 | 3.17 | 9.47 |
+| SRR31914310 | 0.325 | 0.283 | 1.7 | 4.6 | 0.346 | 0.31 | 0.332 | 0.16 | 0.431 | 0.53 | 26.9 | 7.93 | 6.77 | 10 |
+| SRR28537867 | 0.0966 | 0.172 | 1.69 | 5.95 | 0.379 | 0.596 | 0.233 | 0.128 | 0.174 | 0.519 | 16.9 | 6.12 | 2.58 | 8.24 |
+| SRR24888056 | 0.106 | 0.193 | 2 | 3.85 | 0.388 | 0.401 | 0.0481 | 0.196 | 0.371 | 0.4 | 8.74 | 7.93 | 12.5 | 12.7 |
+| SRR35107180 | 0.3 | 0.239 | 2.29 | 3.83 | 0.287 | 0.404 | 0.375 | 0.222 | 0.31 | 0.552 | 22.8 | 12 | 3.48 | 8.32 |
+
+**Five measures passed and two failed.** Both are about how evenly genes are covered, and in both Mimik is too uneven: its evenness is 0.56 in the median (0 = perfectly even), and that of the 12 runs 0.47.
+26% of its genes have halves that differ by more than a factor of 2, and 15% of the real ones. Mimik did learn this from its teaching runs, which have 0.62 and 27%. Bacterial libraries differ a lot in this, from 0.39 to
+1.19, and by chance the uneven ones were among those that teach. Twelve runs were too few to tell what is usual.
+
+Operons themselves passed. Without them, no fragment reaches from one gene into the next, while in real runs about one in four goes over the edge of a gene or lies on several.
