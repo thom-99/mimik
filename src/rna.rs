@@ -361,6 +361,7 @@ impl<'a> Rna<'a> {
     /// A stretch of a transcript, and whether read one runs along it.
     pub fn fragment(&self, rng: &mut Rng) -> (&Place<'a>, usize, usize, bool) {
         let l = &self.library;
+        let most = l.gc.iter().fold(0.0, |a: f32, &x| a.max(x)) as f64;
         let mut found = None;
         for _ in 0..10_000 {
             let place = self.genome.pick(rng);
@@ -383,10 +384,11 @@ impl<'a> Rna<'a> {
             let start = place.start + ((along * (place.len - size + 1) as f64) as usize).min(place.len - size);
             let seq = &place.contig.seq;
             found = Some((place, start, size));
-            let weight = cuts::weight(&l.ends[0], seq, start, true)
-                * cuts::weight(&l.ends[1], seq, start + size, false)
-                * l.gc[gc_percent(&seq[start..start + size]).unwrap_or(50)] as f64;
-            if rng.unit() * TOP[0] >= weight {
+            let ends = cuts::weight(&l.ends[0], seq, start, true) * cuts::weight(&l.ends[1], seq, start + size, false);
+            let gc = || l.gc[gc_percent(&seq[start..start + size]).unwrap_or(50)] as f64;
+            // The ends alone refuse most, without a look at GC.
+            let x = rng.unit() * TOP[0];
+            if x >= ends * most || x >= ends * gc() {
                 continue;
             }
             // Slower, so it is asked last.

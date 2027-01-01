@@ -99,6 +99,8 @@ Models trained from 27 December 2026 on also write what happens rarely, as often
 | GC content of the fragments | 12 of 12 | passed |
 | How evenly a transcript is covered | 7 of 12 | **failed by one run** |
 
+**Against other simulators.** On the same 12 runs, Mimik imitates the letters at read starts best, and its reads themselves are much more real than those of RSEM: a classifier is right 81% of the time on Mimik's and 99% on RSEM's (50% would be guessing). Polyester writes no qualities. Both come closer to the fragment lengths of a run, as Polyester was given them and RSEM had learned from the run. Salmon finds the expression of transcripts and genes best in RSEM's reads. For genes it does slightly worse on Mimik's reads than on Polyester's. The [report](../benchmark/reports/RNA.md#other-simulators) has all numbers.
+
 **Which transcripts, and how many reads.** The table gives the TPM of each transcript, so its share of the RNA molecules. A long transcript breaks into more fragments than a short one and gets more reads, as in a real run. Transcripts that the table does not name get none. If the table names one that is expressed but missing from the FASTA or GTF, Mimik stops, because table and sequences then belong to different versions. The GTF files of Ensembl keep the version of a transcript apart, and tables with `ENST00000361624.2` fit them too. Mimik takes one table for each run. For two conditions or several replicates, give it one table each.
 
 **Two ways in.** With `--transcriptome`, reads come from the sequences in the FASTA, and their names tell the transcript, the place in it and the direction:
@@ -120,6 +122,8 @@ Places count from 1, and both ends belong to the read, as in GTF files. Both way
 **The library.** Fragment lengths, the letters at the ends of fragments, the GC content, the place along the transcript and the unevenness that remains were learned from 28 public runs of human and mouse RNA, one per study. Most of their libraries were primed with short random pieces of DNA, which prefer some letters, so the first bases of the reads are not evenly mixed. They also stick where they do not quite fit, which leaves wrong letters in the first six bases of a read (at the very first base in about 4% of fragments at the 3' end, and 0.6% at the other). By default you get the average library. With `--vary-run`, each seed takes the library of one of these runs, together with a sequencing run of its own.
 
 **What it does not do.** All reads come from the transcripts you give. Real runs also hold reads of introns, of ribosomal RNA, of genes nobody annotated and of poly-A tails. Mimik writes none of them. Transcripts below about 150 bases get too few reads, as the average library rarely has fragments that short. In runs that consist mostly of small RNA this shifts the TPM of all others. There is no RNA mode for long reads, single cells or UMIs, and `mimik train` does not learn from RNA.
+
+**Time and memory.** A million pairs of 151 bases took 48 seconds with 6 threads of a laptop, and 163 seconds with one. The same number of DNA pairs took 36 seconds with 6. Mimik needed 0.6 GB with the transcripts of GENCODE, and 3.5 GB with the human genome and its GTF.
 
 ## Training on your own reads
 
@@ -155,7 +159,7 @@ So use it when you have few reads. With many it hardly matters. In one of the na
 
 ## Where the project stands
 
-State: 31 December 2026. Results named here are from development and not from a sealed test.
+State: 1 January 2027. Results named here are from development and not from a sealed test.
 
 **Done**
 
@@ -166,6 +170,7 @@ State: 31 December 2026. Results named here are from development and not from a 
 - **Molecules that are read twice on Illumina.** In real runs many are. `novaseq-6000` and `nextseq-2000` now write such copies, and `--copies` turns them on or off for any Illumina model. [TRAPS.md](../benchmark/reports/TRAPS.md) has the numbers.
 - **Errors at the same place on Illumina were built in and taken out again.** In real reads a few places catch many reads. Versions 0.2.0 to 0.2.2 imitated this in four models. In human reads of `novaseq-6000` it made Clair3 call 268 wrong letters, where real reads give 119 and Mimik without such places 88. Other callers gained from it (GATK: 43 with, 6 without, 134 in real reads). A repair helped only in part, so version 0.2.3 does without, and Illumina errors gather less at single places than in real reads. [DEPTH.md](../benchmark/reports/DEPTH.md) has the numbers.
 - **Nanopore HAC** did not get better with more data and is no longer offered.
+- **RNA-Seq for Illumina** is new: `mimik rna`, with libraries learned from 28 public runs. It passed four of five measures on 12 other runs, and failed in evenness by one. [RNA.md](../benchmark/reports/RNA.md) has the numbers.
 
 All models but `nextseq-2000-q40` are newer than the sealed final test, so its results are those of the models before them.
 
@@ -175,7 +180,7 @@ All models but `nextseq-2000-q40` are newer than the sealed final test, so its r
 2. A test with variant callers, a third sealed test and a full speed test.
 3. Single-end reads (`--ends single`) against real single-end runs. So far they are only known to equal the first reads of simulated pairs.
 
-**Known weak points:** human reads of models that learned from microbes, Illumina errors that gather too little at single places, so that most variant callers make fewer wrong calls than with real reads, and Illumina reads that are more evenly spread over the genome than those of unusually uneven runs.
+**Known weak points:** human reads of models that learned from microbes, Illumina errors that gather too little at single places, so that most variant callers make fewer wrong calls than with real reads, and Illumina reads that are more evenly spread over the genome than those of unusually uneven runs. In RNA-Seq, too few reads of transcripts below about 150 bases, and no extra letters as some kits add them.
 
 ## Ideas to test next
 

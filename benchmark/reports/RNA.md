@@ -128,3 +128,54 @@ the other 11 runs, as a log ratio. The classifier sees qualities, errors and how
   are wrong in three of four fragments, as often as letters drawn by chance would be. The classifier knows these two at once.
 - **Short insertions and deletions** are too rare. Real runs have 167 inserted and 146 deleted bases per Mb in the median, Mimik 71 and 68. Part of them may be
   true differences between the sample and the reference, which the check cannot always tell apart.
+
+## Other simulators
+
+Done after the second test, on the same 12 runs, with the program of that test. (It was made 9% faster afterwards. All 12 runs, and 4 other ways of use, give the same files byte for byte.) Each simulator got the same expression, as many pairs, and went through the same steps.
+
+- **Mimik** saw nothing of the run but its machine, read length and strandedness.
+- **[Polyester](https://github.com/alyssafrazee/polyester)** got the fragment lengths of the run itself. It was tried as it comes, where every place of a transcript is equally likely, and with its
+  option for uneven coverage (`bias = "rnaf"`). Its reads are 100 bases long and have no qualities.
+- **[RSEM](https://github.com/deweylab/RSEM) 1.3.1** learned from 500,000 pairs of the very run it was then compared with, lengths, errors, qualities and expression. It was tried as it comes, and with
+  `--estimate-rspd`, which learns the place along the transcript too. Its simulator stops with an error on SRR29154940, so it has 11 runs.
+  The packaged one (Bioconda) writes reads of N only, so the same version was built from its source.
+
+So both had help from the run, and Mimik had none. Median distance to the run, and in brackets how often that is closer than another real run (the median of their distances is in the last line):
+
+| | Fragment length | Letters at starts | Place | Evenness | GC |
+|---|---:|---:|---:|---:|---:|
+| **Mimik** | 0.240 (8 of 12) | **1.83** (11) | 0.535 (11) | **0.097** (7) | 0.61 (12) |
+| Polyester, as it comes | **0.016** (12 of 12) | 4.40 (2) | 0.435 (12) | 0.284 (2) | 0.97 (11) |
+| Polyester, `rnaf` | **0.016** (12 of 12) | 4.42 (2) | 1.335 (0) | 0.125 (7) | 1.08 (10) |
+| RSEM, as it comes | 0.032 (11 of 11) | 3.89 (5) | **0.428** (10) | 0.283 (3) | 0.81 (11) |
+| RSEM, `--estimate-rspd` | 0.034 (11 of 11) | 3.91 (5) | 0.713 (5) | 0.119 (7) | **0.37** (11) |
+| *Another real run* | 0.292 | 3.39 | 0.683 | 0.174 | 1.59 |
+
+- **Mimik is best in the letters at read starts,** which the other two do not imitate, and in evenness, there only just.
+- **The others are best in fragment length,** as they were given those of the run. In place and GC, settings of theirs are a little closer as well.
+- **No setting of the others is good at both place and evenness.** With every place equally likely the coverage is much too even. With uneven coverage switched on, the place along the transcript gets worse.
+  Mimik is closer than another real run in 11 and 7 of 12 there.
+
+**The reads themselves.** Same check as above, on the 11 runs that RSEM could do. Polyester has no qualities, so it was left out.
+
+| | Distance in wrong letters | Times as many as real | Classifier right |
+|---|---:|---:|---:|
+| **Mimik** | 0.29 | 1.1 | 81% |
+| RSEM | 0.83 | 2.3 | 99% |
+
+Mimik is harder to recognise in all 11 runs, and its error rate is closer in 10. SRR34016256 is the exception. RSEM writes no insertions or deletions.
+
+**Is the expression found again?** Salmon read the simulated pairs, and its TPM were held against those that went in. "Off" is the share of transcripts or genes that are wrong by more than a factor of 2.
+
+| | Transcripts: Spearman | off | Genes: Spearman | off |
+|---|---:|---:|---:|---:|
+| Mimik | 0.921 | 11.7% | 0.958 | 3.7% |
+| Polyester, as it comes | 0.911 | 7.9% | 0.968 | 2.5% |
+| Polyester, `rnaf` | 0.823 | 15.4% | 0.962 | 3.0% |
+| RSEM, as it comes | 0.958 | 3.2% | 0.979 | 1.2% |
+| RSEM, `--estimate-rspd` | 0.938 | 6.5% | 0.976 | 1.7% |
+
+**This part of the rule is not met in full.** It asks that the expression is found again at least as well from Mimik's reads as from those of Polyester. For transcripts that holds against `rnaf`
+in both numbers, and against Polyester as it comes only in Spearman. For genes it does not hold, by about one point in a hundred. Part of the reason is that even coverage makes
+the work of Salmon easier: both simulators do worse once their uneven coverage is switched on. The other part is a limit of Mimik: short transcripts get too few
+reads, which shifts all others where a run has many of them (SRR34554387, mostly small RNA).
