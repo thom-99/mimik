@@ -174,7 +174,7 @@ So use it when you have few reads. With many it hardly matters. In one of the na
 
 ## Where the project stands
 
-State: 1 January 2027. Results named here are from development and not from a sealed test.
+State: 2 January 2027. Results named here are from development and not from a sealed test.
 
 **Done**
 
