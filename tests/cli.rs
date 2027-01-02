@@ -1174,6 +1174,7 @@ fn both_routes_give_the_same_rna_reads_with_their_true_origin() {
     ] {
         let o = mimik(&d, &format!("rna {args} --model m.mimik --seed 7 --output {name}"));
         assert!(o.status.success(), "{}", said(&o));
+        assert!(said(&o).contains("human and mouse"), "{}", said(&o));
     }
     let read = |name: &str| unzip(&d.at(&format!("{name}.fastq.gz"))).lines().map(String::from).collect::<Vec<_>>();
     let fasta = unzipped_fasta(&d.at("g.fa"));
@@ -1261,7 +1262,9 @@ fn genes_of_bacteria_share_their_rna() {
         let inputs = format!("--reference g.fa --annotation g.{name} --bacteria --expression tpm.tsv");
         let o = mimik(&d, &format!("rna {inputs} --model m.mimik --reads 4000 --seed 7 {more} --output {name}"));
         assert!(o.status.success(), "{}", said(&o));
-        assert!(said(&o).contains("5, of which 1 carry several genes") && said(&o).contains("5 genes above 0"), "{}", said(&o));
+        for row in ["Library      bacteria", "5 genes above 0", "5, of which 1 carry several genes"] {
+            assert!(said(&o).contains(row), "{row}: {}", said(&o));
+        }
     }
     for file in ["R1.fastq.gz", "R2.fastq.gz", "counts.tsv"] {
         let same =
@@ -1326,10 +1329,15 @@ fn rna_inputs_that_do_not_fit_are_refused() {
     );
     write("genes.gff3", "one\tx\texon\t1\t500\t.\t+\t.\tID=e1;Parent=t0\n");
     write("t0.tsv", "transcript_id\ttpm\nt0\t5\n");
+    write("bare.tsv", "gene_id\tcount\nt0\t5\n");
     let listed = |table: &str| format!("--transcriptome t.fa --expression {table} --reads 10");
     let placed = |gtf: &str| format!("--reference g.fa --annotation {gtf} --expression t0.tsv --reads 10");
+    let table = |table: &str| format!("--reference g.fa --annotation g.gtf --expression {table} --reads 10");
     for (args, message) in [
         (listed("genes.tsv"), "it holds genes and not transcripts"),
+        (table("genes.tsv"), "which only goes with --bacteria"),
+        (table("bare.tsv") + " --bacteria", "its first line does not name the columns"),
+        (table("unknown.tsv"), "For bacteria, add --bacteria"),
         (listed("unknown.tsv"), "1 of the expression table, such as t9"),
         (listed("twice.tsv"), "t0 occurs twice"),
         (listed("negative.tsv"), "the TPM of t0 is '-5'"),
@@ -1340,6 +1348,7 @@ fn rna_inputs_that_do_not_fit_are_refused() {
         (placed("other.gtf"), "it has no sequence chr1, but for example one"),
         (placed("split.gtf"), "the exons of t0 lie on different sequences or strands"),
         (placed("genes.gff3"), "GFF3 files cannot be used"),
+        (placed("genes.gff3"), "For bacteria, add --bacteria"),
         (placed("genes.gff3 --bacteria"), "it names no gene"),
         (placed("far.gtf --bacteria"), "it names no gene"),
         (listed("t0.tsv") + " --bacteria", "cannot be used with"),

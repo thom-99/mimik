@@ -430,6 +430,7 @@ fn rna(a: Rna) -> Result<()> {
     let ((all, expressed), shared) = (transcripts.listed(), transcripts.shared());
     let (title, name) = if bacteria { ("Genes", "genes") } else { ("Transcripts", "transcripts") };
     let mut rows = vec![
+        ("Library", if bacteria { "bacteria" } else { "human and mouse" }.into()),
         (title, screen.join(&[files, count(all as u64)])),
         ("Expression", screen.join(&[file_name(&expression), format!("{} {name} above 0", count(expressed as u64))])),
     ];

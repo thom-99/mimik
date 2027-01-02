@@ -83,7 +83,7 @@ impl Transcripts {
         for (i, c) in contigs.iter().enumerate() {
             names.entry(short(&c.name).into()).or_insert(i);
         }
-        let (tpm, rsem) = abundance(expression, &[], &names, contigs.len(), path)?;
+        let (tpm, rsem) = abundance(expression, &[], &names, contigs.len(), path, "")?;
         let lengths = contigs.iter().map(|c| c.seq.len()).collect();
         for (c, _) in contigs.iter_mut().zip(&tpm).filter(|x| *x.1 == 0.0) {
             *c = Contig::new(std::mem::take(&mut c.name), Vec::new())
@@ -94,7 +94,7 @@ impl Transcripts {
     /// Puts transcripts together from the exons of an annotation.
     pub fn annotated(reference: &Path, annotation: &Path, expression: &Path) -> Result<Self> {
         let (mut ids, mut genes, mut origins, mut names) = (Vec::new(), Vec::new(), Vec::<Origin>::new(), HashMap::new());
-        let advice = "Use a GTF file, plain or gzip, with the transcript_id of every exon.";
+        let advice = "Use a GTF file, plain or gzip, with the transcript_id of every exon. For bacteria, add --bacteria.";
         let number = lines(annotation, advice, |x| {
             if x.kind != "exon" {
                 return Ok(());
@@ -132,7 +132,7 @@ impl Transcripts {
                     .into());
             }
         }
-        let (tpm, rsem) = abundance(expression, &[], &names, ids.len(), annotation)?;
+        let (tpm, rsem) = abundance(expression, &[], &names, ids.len(), annotation, " For bacteria, add --bacteria.")?;
         let contigs = spliced(reference, &fasta::read(reference)?, ids, &origins, &tpm)?;
         Ok(Transcripts { contigs, lengths: origins.iter().map(Origin::len).collect(), tpm, rsem, genes, origins, operons: None })
     }
@@ -154,7 +154,7 @@ impl Transcripts {
         if genes.is_empty() {
             return Err(wrong_line(annotation, number, "it names no gene", advice).into());
         }
-        let (given, rsem) = abundance(expression, &["gene_id"], &names, genes.len(), annotation)?;
+        let (given, rsem) = abundance(expression, &["gene_id"], &names, genes.len(), annotation, "")?;
         let genome = fasta::read(reference)?;
         let sizes: HashMap<&str, usize> = genome.iter().map(|c| (&c.name[..], c.seq.len())).collect();
         // A gene across the start of a circular genome ends with the sequence.
@@ -322,13 +322,14 @@ fn short(name: &str) -> &str {
 }
 
 /// TPM of every transcript, from a table of Salmon, Kallisto, RSEM or the user, and whether it is from RSEM. Transcripts
-/// that the table lacks have none.
+/// that the table lacks have none. The hint follows the advice if the table names others.
 fn abundance(
     path: &Path,
     genes: &[&str],
     names: &HashMap<String, usize>,
     n: usize,
     transcripts: &Path,
+    hint: &str,
 ) -> Result<(Vec<f64>, bool)> {
     let mut input = fasta::open(path, "expression table")?;
     let wrong = |number: usize, why: String| {
@@ -342,8 +343,8 @@ fn abundance(
     let column = |names: &[&str]| head.iter().position(|h| names.contains(h));
     let (Some(id), Some(tpm)) = (column(&[&["Name", "target_id", "transcript_id"], genes].concat()), column(&["TPM", "tpm"]))
     else {
-        let why = if head.contains(&"gene_id") {
-            "it holds genes and not transcripts"
+        let why = if genes.is_empty() && head.contains(&"gene_id") {
+            "it holds genes and not transcripts, which only goes with --bacteria"
         } else {
             "its first line does not name the columns"
         };
@@ -377,7 +378,7 @@ fn abundance(
         return Err(Problem::new("Expressed transcripts are missing")
             .fact("Missing", format!("{} of the expression table, such as {one}", unknown.len()))
             .fact("Looked in", transcripts.display())
-            .advice("Use the transcripts that the table was made with, or take these rows out of it.")
+            .advice(format!("Use the transcripts that the table was made with, or take these rows out of it.{hint}"))
             .into());
     }
     let out: Vec<f64> = out.into_iter().map(|x| x.unwrap_or(0.0)).collect();
@@ -714,7 +715,7 @@ mod tests {
             [("Name\tLength\tEffectiveLength\tTPM", false), ("transcript_id\tlength\teffective_length\tTPM", true)]
         {
             std::fs::write(&path, format!("{head}\na\t9\t8\t5\n")).unwrap();
-            assert_eq!(abundance(&path, &[], &HashMap::from([("a".into(), 0)]), 1, &path).unwrap(), (vec![5.0], rsem));
+            assert_eq!(abundance(&path, &[], &HashMap::from([("a".into(), 0)]), 1, &path, "").unwrap(), (vec![5.0], rsem));
         }
         std::fs::remove_file(&path).unwrap();
     }
