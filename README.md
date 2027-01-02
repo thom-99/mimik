@@ -54,25 +54,37 @@ With an Illumina model you get two files, `sample_R1.fastq.gz` and `sample_R2.fa
 
 ## Simulate RNA-Seq reads
 
-For RNA, Mimik needs the sequences of the transcripts, and a table that says how strongly each one is expressed. The results of Salmon (`quant.sf`), Kallisto (`abundance.tsv`) and RSEM (`isoforms.results`) work as they are. So does a table of your own with the columns `transcript_id` and `tpm`, separated by tabs:
+`mimik rna` simulates RNA-Seq with the Illumina models. It needs a table that says how strongly each transcript is expressed. The results of Salmon (`quant.sf`), Kallisto (`abundance.tsv`) and RSEM (`isoforms.results`) work as they are. So does a table of your own with the columns `transcript_id` and `tpm`, separated by tabs.
+
+### Human and mouse
+
+Give the sequences of the transcripts:
 
 ```sh
 mimik rna --transcriptome transcripts.fa --expression quant.sf --model novaseq-6000 --reads 10M --output sample
 ```
 
-Instead of the transcripts you can give the genome and its annotation. Then each read also tells where in the genome it comes from:
+Or give the genome and its annotation. Then each read also tells where in the genome it comes from:
 
 ```sh
 mimik rna --reference genome.fa --annotation genes.gtf --expression quant.sf --model novaseq-6000 --reads 10M --output sample
 ```
 
-Genes of bacteria often share one RNA with their neighbours. With `--bacteria`, Mimik imitates that. It then needs only the genes, from a GTF or GFF3 file:
+This is the default. Mimik learned it from human and mouse samples, and other animals, plants or fungi have not been tested.
+
+### Bacteria
+
+RNA of bacteria is different: genes that are neighbours often share one RNA. Add `--bacteria`, and Mimik imitates that. Give the genome and its genes, as GTF or GFF3:
 
 ```sh
 mimik rna --reference genome.fa --annotation genes.gff --bacteria --expression quant.sf --model novaseq-6000 --reads 10M --output sample
 ```
 
-You get the reads, here 10 million pairs, and `sample.counts.tsv` with the true number of pairs of every transcript or gene. This only works with Illumina models. Read 1 runs against the transcript, as in common stranded libraries. For others, add `--strand unstranded` or `--strand forward`.
+The table then holds genes instead of transcripts, with the names that the annotation uses (`gene_id` or `locus_tag`).
+
+### What you get
+
+Two files of reads, here 10 million pairs, and `sample.counts.tsv` with the true number of pairs of every transcript or gene. Read 1 runs against the transcript, as in common stranded libraries. For others, add `--strand unstranded` or `--strand forward`.
 
 ## Useful options
 
